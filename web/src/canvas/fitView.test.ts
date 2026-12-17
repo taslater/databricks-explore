@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contentBounds, fitViewport, insetsFor } from './fitView'
+import { contentBounds, FIT_MIN_ZOOM, fitViewport, insetsFor } from './fitView'
 
 const wrap = { left: 0, top: 100, right: 1000, bottom: 700 }
 const none = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -50,7 +50,7 @@ describe('fitViewport', () => {
   it('shrinks large content to fit and never below the minimum', () => {
     const vp = fitViewport({ x: 0, y: 0, w: 4000, h: 1000 }, size, none)
     expect(vp.zoom).toBeCloseTo((1000 - 48) / 4000)
-    expect(fitViewport({ x: 0, y: 0, w: 1e6, h: 1e6 }, size, none).zoom).toBe(0.1)
+    expect(fitViewport({ x: 0, y: 0, w: 1e6, h: 1e6 }, size, none).zoom).toBe(FIT_MIN_ZOOM)
   })
 
   it('centers the content in the area the toolbars leave free', () => {
