@@ -283,19 +283,50 @@ class Explorer:
         return {"statement_id": sid, "cancel_requested": True}
 
     # ---- metastore browsing ----
+    def _drop_objects(self, catalog=None, schema=None):
+        """Deletes the cached tables.get reads in a scope (everything, one catalog, or one schema), so the next read asks the workspace.
+
+        Scopes are directories (`<catalog>/<schema>/obj`), so a catalog `a` never matches `ab` or a schema named `a.b`.
+        """
+        if any(x in (".", "..") for x in (catalog, schema) if x is not None):
+            return
+        base = self.root / safe(catalog) if catalog is not None else self.root
+        parts = [safe(schema)] if schema is not None else ["*"]
+        pattern = parts + ["obj", "*.json"] if catalog is not None else ["*", *parts, "obj", "*.json"]
+        for p in base.glob("/".join(pattern)):
+            p.unlink(missing_ok=True)
+
     def catalogs(self, refresh=False):
+        res = self._catalogs(refresh)
+        if refresh:
+            self._drop_objects()
+        return res
+
+    def _catalogs(self, refresh):
         return self._cached("catalogs.json", lambda: self._call(
             "catalogs.list", lambda: sorted(
                 [{"name": c.name, "type": c.catalog_type.value if c.catalog_type else None, "comment": c.comment}
                  for c in self.w.catalogs.list()], key=lambda x: x["name"])), refresh)
 
     def schemas(self, catalog, refresh=False):
+        res = self._schemas(catalog, refresh)
+        if refresh:
+            self._drop_objects(catalog)
+        return res
+
+    def _schemas(self, catalog, refresh):
         return self._cached(f"{safe(catalog)}/schemas.json", lambda: self._call(
             "schemas.list", lambda: sorted(
                 [{"name": s.name, "comment": s.comment} for s in self.w.schemas.list(catalog_name=catalog)],
                 key=lambda x: x["name"]), catalog=catalog), refresh)
 
     def objects(self, catalog, schema, refresh=False):
+        res = self._objects(catalog, schema, refresh)
+        if refresh:
+            self._drop_objects(catalog, schema)
+        return res
+
+    def _objects(self, catalog, schema, refresh):
         def fetch():
             return sorted([{"name": t.name, "full_name": t.full_name,
                             "type": t.table_type.value if t.table_type else None, "comment": t.comment}

@@ -8,6 +8,7 @@ import {
   describeDetailSql,
   describeHistorySql,
   hasDeltaLog,
+  sampleTitle,
   objectKind,
   selectSql,
   showCreateSql,
@@ -18,7 +19,7 @@ export interface ObjectMenuDeps {
   /** Column names from the object's details (cached). Rejects when they cannot be read. */
   columns: () => Promise<string[]>
   /** Puts SQL into a new query window, without running it. */
-  openSql: (sql: string) => void
+  openSql: (sql: string, title?: string) => void
   copy: (text: string) => void
   /** The Graph tab is showing: the graph items are offered only then. */
   inGraph: boolean
@@ -58,13 +59,13 @@ export function objectMenuItems(fullName: string, type: string | null | undefine
     {
       kind: 'action',
       label: 'SELECT … LIMIT 10 in new query window',
-      run: withColumns((cols) => deps.openSql(selectSql(fullName, cols))),
+      run: withColumns((cols) => deps.openSql(selectSql(fullName, cols), sampleTitle(fullName))),
     },
     {
       kind: 'submenu',
       label: 'Script as',
       items: [
-        { kind: 'action', label: 'SELECT', run: withColumns((cols) => deps.openSql(selectSql(fullName, cols))) },
+        { kind: 'action', label: 'SELECT', run: withColumns((cols) => deps.openSql(selectSql(fullName, cols), sampleTitle(fullName))) },
         { kind: 'action', label: 'SELECT COUNT(*)', run: script(countSql(fullName)) },
         {
           kind: 'action',

@@ -50,13 +50,13 @@ describe('objectMenuItems', () => {
     const d = deps()
     run(find(objectMenuItems('dev.crm.t', 'MANAGED', d), 'SELECT … LIMIT 10 in new query window'))
     await flush()
-    expect(d.openSql).toHaveBeenCalledWith('SELECT\n  id,\n  name\nFROM dev.crm.t\nLIMIT 10')
+    expect(d.openSql).toHaveBeenCalledWith('SELECT\n  id,\n  name\nFROM dev.crm.t\nLIMIT 10', 'dev.crm.t sample')
   })
   it('falls back to SELECT * and says so when the columns cannot be read', async () => {
     const d = deps(() => Promise.reject(new Error('nope')))
     run(find(objectMenuItems('dev.crm.t', null, d), 'SELECT'))
     await flush()
-    expect(d.openSql).toHaveBeenCalledWith('SELECT\n  *\nFROM dev.crm.t\nLIMIT 10')
+    expect(d.openSql).toHaveBeenCalledWith('SELECT\n  *\nFROM dev.crm.t\nLIMIT 10', 'dev.crm.t sample')
     expect(d.fail).toHaveBeenCalledWith(expect.stringContaining('nope'))
   })
   it('scripts DESCRIBE DETAIL for a table and disables it for a view', () => {

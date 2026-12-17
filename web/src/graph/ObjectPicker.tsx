@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject } from 'react'
 import * as api from '../api/client'
+import { invalidateObjects } from '../api/catalogFreshness'
 import { useCatalogs, useFunctions, useObjects, useSchemas, useSearch } from '../api/hooks'
 import type { ObjectSummary } from '../api/types'
 import { openSqlInCanvas } from '../ask/canvasAction'
@@ -18,6 +19,7 @@ import { compileFilter, matchName, rankItems, regexError, type Compiled, type Ra
 import { completeLast, pathPrefix, resolvePath, splitPath } from './pickerPath'
 import { ObjectMenuHost, useObjectContextMenu } from './objectMenu'
 import { ColumnList, ColumnsChevron, toggleColumns } from './PickColumns'
+import { CatalogAge } from './CatalogAge'
 
 const MODES: { id: PickMode; label: string }[] = [
   { id: 'drill', label: 'Drill-down' },
@@ -73,12 +75,15 @@ export function ObjectPicker() {
   async function refresh() {
     setRefreshError(null)
     const opts = { staleTime: 0, retry: false }
+    // What the refresh covers: the server dropped its cached columns in this scope; the page forgets its copies too.
+    let scope = ''
     try {
       if (mode === 'drill') {
         if (!drill.catalog) {
           await qc.fetchQuery({ queryKey: ['catalogs', profile], queryFn: () => api.getCatalogs(true), ...opts })
         } else if (!drill.schema) {
           const catalog = drill.catalog
+          scope = catalog
           await qc.fetchQuery({
             queryKey: ['schemas', profile, catalog],
             queryFn: () => api.getSchemas(catalog, true),
@@ -87,6 +92,7 @@ export function ObjectPicker() {
         } else {
           const catalog = drill.catalog
           const schema = drill.schema
+          scope = `${catalog}.${schema}`
           await qc.fetchQuery({
             queryKey: ['objects', profile, catalog, schema],
             queryFn: () => api.getObjects(catalog, schema, true),
@@ -99,6 +105,7 @@ export function ObjectPicker() {
       } else {
         await qc.invalidateQueries({ queryKey: ['search'] })
       }
+      invalidateObjects(qc, profile, scope)
     } catch (e) {
       setRefreshError(messageOf(e))
     }
@@ -127,6 +134,7 @@ export function ObjectPicker() {
           ↻
         </button>
       </div>
+      <CatalogAge />
       <PickerFilter
         inputRef={inputRef}
         value={filter}
