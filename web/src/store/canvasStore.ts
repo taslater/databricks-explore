@@ -34,6 +34,9 @@ interface CanvasState {
   /** UI only. Not saved. The window shown filling the canvas, or null. */
   maximizedId: string | null
   setMaximized: (id: string | null) => void
+  /** UI only. Not saved. The viewport from before the window was maximized (the viewport itself is 100% meanwhile), or null. */
+  viewportBeforeMaximize: CanvasViewport | null
+  setViewportBeforeMaximize: (viewport: CanvasViewport | null) => void
   /**
    * Adds a query window with a new id and a unique query_N title. Returns the id. `position` is where it is
    * wanted: it is kept when free, and otherwise moved to free space (see canvas/placement.ts). The same goes
@@ -162,6 +165,8 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
   windows: [],
   maximizedId: null,
   setMaximized: (maximizedId) => set({ maximizedId }),
+  viewportBeforeMaximize: null,
+  setViewportBeforeMaximize: (viewportBeforeMaximize) => set({ viewportBeforeMaximize }),
 
   addQueryWindow: (position, title) => {
     const { windows } = get()
@@ -345,6 +350,12 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
       viewport: { x: next.viewport.x, y: next.viewport.y, zoom: next.viewport.zoom },
       windows: next.windows,
       maximizedId: null,
+      viewportBeforeMaximize: null,
     })
   },
 }))
+
+/** The viewport to save or report: the one from before maximizing while a window is maximized, else the current one. */
+export function persistedViewport(s: Pick<CanvasState, 'viewport' | 'viewportBeforeMaximize'>): CanvasViewport {
+  return s.viewportBeforeMaximize ?? s.viewport
+}
