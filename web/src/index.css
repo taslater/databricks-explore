@@ -75,7 +75,15 @@
   --shadow-pop: 0 12px 40px rgba(31, 35, 40, 0.32), 0 2px 8px rgba(31, 35, 40, 0.16);
   --shadow: var(--shadow-lift);
   --scrim: rgba(27, 31, 36, 0.4);
-  --select-fill: rgba(9, 105, 218, 0.12);
+  /* ---- Selection tokens (selection-contrast): one place for every highlight, explicit in both themes so no surface falls back to the browser's own
+     colours (Windows takes those from the system). --sel-bg is for text of one colour (page text, inputs, grid cells): --sel-text on it is 5.1:1 and
+     it is 2.8-3.1:1 against the surfaces. The editor's text has syntax colours, so its highlight (--sel-bg-code) is lighter in light and darker in dark: base text
+     9.0:1 / 6.5:1, every syntax colour 2.9:1 or more, and 1.75:1 or more against the editor. A highlight 3:1 on the surface and a syntax colour 3:1 on the highlight cannot both hold. ---- */
+  --sel-bg: #578dd8; /* the selection: page text, inputs, grid cells */
+  --sel-text: var(--text);
+  --sel-bg-code: #a8c6ee; /* the editor's selection while it has focus */
+  --sel-bg-code-inactive: #c7d6e8; /* the editor's selection while it has no focus */
+  --sel-match: #d3e3f8; /* other occurrences of the selected word, search matches, matching brackets */
   --flash: rgba(9, 105, 218, 0.22);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2359616b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   /* Graph: edge colours by family, and the fills of the table cards (data-driven, so each has a dark variant). */
@@ -139,7 +147,10 @@
   --shadow-lift: 0 4px 12px rgba(0, 0, 0, 0.55), 0 14px 32px rgba(0, 0, 0, 0.5);
   --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 48px rgba(0, 0, 0, 0.75), 0 2px 10px rgba(0, 0, 0, 0.5);
   --scrim: rgba(3, 6, 10, 0.68);
-  --select-fill: rgba(88, 166, 255, 0.18);
+  --sel-bg: #3a6aa8;
+  --sel-bg-code: #2a5588;
+  --sel-bg-code-inactive: #3a4a5e;
+  --sel-match: #2b4466;
   --flash: rgba(88, 166, 255, 0.3);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa7b6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --edge-flow: #a9b8cc;
@@ -191,6 +202,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
+}
+
+/* ---- Text selection (selection-contrast): the tokens are set in :root and the dark block; this applies them to page text, inputs and textareas. ---- */
+::selection {
+  background: var(--sel-bg);
+  color: var(--sel-text);
 }
 
 /* ---- One control system: buttons, selects, inputs, textareas and segmented controls share height, radius, border,
@@ -1824,7 +1841,7 @@ button.pick-chev:hover:not(:disabled) {
 /* ---- Results grid selection ------------------------------------------------ */
 
 .qw-grid {
-  --qw-sel-fill: var(--select-fill);
+  --qw-sel-fill: var(--sel-bg);
   --qw-sel-line: var(--accent);
   outline: none;
 }
@@ -4290,4 +4307,23 @@ button.chip-button {
 
 .max-zoom-bar .max-zoom-pct {
   min-width: 52px;
+}
+
+/* ---- Selection and focus sweep (selection-contrast): placeholder text and the window title field. ---- */
+/* The browser's placeholder grey is 3.1:1 on the dark surface; the muted token is 6:1 in both themes. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The window title is bare until focused; its border alone (1.5:1) is not a focus mark, so the focused field shows the accent. */
+.qw-title-input:focus-visible {
+  border-color: var(--accent);
+}
+
+/* A type with nothing in this list stays clickable, so fading it with opacity (2.4:1 text) is not allowed; a dashed border says "none here". */
+.pick-type.absent:not(.on) {
+  opacity: 1;
+  border-style: dashed;
 }

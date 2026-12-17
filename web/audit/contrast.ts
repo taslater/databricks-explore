@@ -41,19 +41,25 @@ function collectContrast(): ContrastIssue[] {
     }
     return s
   }
-  /** The opaque colour behind e's text, or null when a background-image is involved (unknown). */
+  /** The opaque colour behind e's text, or null when a background-image is involved (unknown). `fade` is the opacity of the elements between the text and its opaque background (a dimmed button with no fill of its own fades its text into what is behind it). */
+  let fade = 1
   const backdrop = (e: Element): C | null => {
     const layers: C[] = []
     let alpha = 0
+    fade = 1
     for (let n: Element | null = e; n; n = n.parentElement) {
       const cs = getComputedStyle(n)
       if (cs.backgroundImage !== 'none') return null
       const c = parse(cs.backgroundColor)
       if (!c) return null
+      if (c[3] >= 1) {
+        layers.push(c)
+        break
+      }
+      fade *= Number(cs.opacity) || 0
       if (c[3] > 0) {
         layers.push(c)
         alpha = alpha + c[3] * (1 - alpha)
-        if (c[3] >= 1) break
       }
     }
     let acc: C = /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [18, 18, 18, 1] : [255, 255, 255, 1] // the canvas: the browser's, by color-scheme
@@ -79,7 +85,7 @@ function collectContrast(): ContrastIssue[] {
     const bg = backdrop(e)
     const fgRaw = parse(cs.color)
     if (!bg || !fgRaw) continue
-    const fg = over(fgRaw, bg)
+    const fg = over([fgRaw[0], fgRaw[1], fgRaw[2], fgRaw[3] * fade], bg)
     const l1 = lum(fg)
     const l2 = lum(bg)
     const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
