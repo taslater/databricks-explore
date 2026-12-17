@@ -43,6 +43,11 @@ export function hasDeltaLog(kind: ObjectKind): boolean {
   return kind === 'table' || kind === 'materialized_view' || kind === 'streaming_table'
 }
 
+/** The default title of the window that samples a table: `catalog.schema.table sample`. Titles cannot hold braces. */
+export function sampleTitle(fullName: string): string {
+  return `${fullName.replace(/[{}]/g, '').trim() || 'table'} sample`
+}
+
 /** SELECT with one column per line (`*` when no columns are known) and a LIMIT. */
 export function selectSql(fullName: string, columns: readonly string[], limit = 10): string {
   const list = columns.length ? columns.map((c) => `  ${quoteIdent(c)}`).join(',\n') : '  *'
