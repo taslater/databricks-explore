@@ -1,7 +1,7 @@
 // The right-click menu on an object in the picker: a hook that gives a row its handler, and a host that draws the menu.
 import { useCallback, type MouseEvent } from 'react'
 import { create } from 'zustand'
-import * as api from '../api/client'
+import { getObjectFresh } from '../api/catalogFreshness'
 import { queryClient } from '../api/queryClient'
 import { openSqlInCanvas } from '../ask/canvasAction'
 import { ContextMenu, wantsBrowserMenu, type MenuItem } from '../shared/ContextMenu'
@@ -26,7 +26,7 @@ const useObjectMenuStore = create<{ menu: OpenMenu | null; set: (m: OpenMenu | n
 function loadColumns(fullName: string): Promise<string[]> {
   const profile = useUiStore.getState().connectedProfile
   return queryClient
-    .fetchQuery({ queryKey: ['object', profile, fullName], queryFn: () => api.getObject(fullName), staleTime: 60_000, retry: false })
+    .fetchQuery({ queryKey: ['object', profile, fullName], queryFn: () => getObjectFresh(fullName), staleTime: 60_000, retry: false })
     .then((obj) => columnNames(obj.data.columns))
 }
 
@@ -44,7 +44,7 @@ export function useObjectContextMenu() {
         e.preventDefault()
         const items = objectMenuItems(fullName, type, {
           columns: () => loadColumns(fullName),
-          openSql: (sql) => void openSqlInCanvas(sql),
+          openSql: (sql, title) => void openSqlInCanvas(sql, title),
           copy: copyText,
           addCard: () => void actions.sendTables([fullName]),
           addToGraph: () => void actions.addObject(fullName),

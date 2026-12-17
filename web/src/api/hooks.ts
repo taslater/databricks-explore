@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useUiStore } from '../store/uiStore'
 import * as api from './client'
+import { getObjectFresh } from './catalogFreshness'
 import type { QueryBody, QueryStatus } from './types'
 
 /** Join keys change only when a run finishes or an edge is reviewed, and both invalidate them. */
@@ -114,7 +115,7 @@ export function useObject(name: string | null) {
   const profile = useConnectedProfile()
   return useQuery({
     queryKey: ['object', profile, name],
-    queryFn: () => api.getObject(name!),
+    queryFn: () => getObjectFresh(name!),
     enabled: profile !== null && name !== null,
   })
 }
