@@ -16,6 +16,7 @@ import { contrastIssues } from './contrast'
 import { regionIssues } from './regions'
 import { surfaceCheck } from './surfaces'
 import { textIssues } from './textobscured'
+import { selectionAndFocus, type SelIssue } from './selection'
 
 const OUT = fileURLToPath(new URL('../audit-out', import.meta.url))
 const num = (name: string, dflt: number) => Number(process.env[name] ?? dflt)
@@ -925,3 +926,32 @@ THEMES.forEach((theme, ti) =>
     }),
   ),
 )
+
+// Selection and focus: text is selected in every kind of surface (page text, inputs, the editor focused and not, matches, the grid) and each control is
+// focused by keyboard, in each theme. A probe, not a crawl: its findings merge into the report like any other part (root "Selection and focus").
+THEMES.forEach((theme, ti) => {
+  if ((onlyThemes.length && !onlyThemes.includes(theme)) || (onlyRoots.length && !onlyRoots.includes('selection and focus'))) return
+  test('selection and focus ' + theme, async ({ browser, server }) => {
+    const ctx = await browser.newContext({ baseURL: server.baseURL, colorScheme: theme, viewport: VIEWPORTS[0] })
+    const page = await ctx.newPage()
+    try {
+      const { selection, focus } = await selectionAndFocus(page)
+      const findings = new Map<string, Finding>()
+      const add = (ruleId: 'selection-contrast' | 'focus-contrast', i: SelIssue) => {
+        const control = i.kind + ' ' + i.sel
+        findings.set(ruleId + '|' + control + '|' + i.detail, {
+          ruleId, severity: i.severity, control, detail: i.detail, screenshot: '', repro: ['select text in ' + i.kind], confidence: 'high',
+          where: [{ root: 'Selection and focus', viewport: '1500x900', theme, stateId: 'selection-' + theme }],
+        })
+      }
+      for (const i of selection) add('selection-contrast', i)
+      for (const i of focus) add('focus-contrast', i)
+      const part: Part = { order: 1000 + ti, findings: [...findings.entries()] }
+      mkdirSync(join(OUT, 'parts'), { recursive: true })
+      writeFileSync(join(OUT, 'parts', 'selection-and-focus-' + theme + '.json'), JSON.stringify(part))
+      console.log('audit selection and focus ' + theme + ': ' + findings.size + ' findings')
+    } finally {
+      await ctx.close()
+    }
+  })
+})

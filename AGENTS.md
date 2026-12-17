@@ -40,7 +40,7 @@ Every colour is a token in `web/src/index.css`: a light value in `:root` and a d
 `rgb()` or `white`/`black` anywhere else (use `color-mix(in srgb, var(--x) N%, transparent)` for a translucent one). `web/src/theme.ts` holds the system/light/dark choice
 (localStorage `explore.theme`, applied by a script in `index.html` before the first paint). Embedded components read the tokens: React Flow gets `colorMode`, the SQL editor uses
 `canvas/editor/cmTheme.ts`, ag-Grid params are `var(--...)`, Vega reads them in `canvas/chart/vegaTheme.ts`. Exports (graph picture, sketch PNG/SVG) are always light: the capture runs
-inside `inLightTheme`. The sketch palette in `sketch/model.ts` is user data and the one place hex values remain. `npm run audit` checks contrast and region separation in both themes.
+inside `inLightTheme`. The sketch palette in `sketch/model.ts` is user data and the one place hex values remain. `npm run audit` checks contrast and region separation in both themes. Selected text is never left to the browser (on Windows its colours come from the system): `::selection`, the editor's selection layer and the grid's selected cells use the `--sel-*` tokens, and the audit's selection-contrast and focus-contrast rules measure them.
 
 ## Keeping it current
 After you add, remove, rename, or change the signature of anything, run `python map_project.py` again

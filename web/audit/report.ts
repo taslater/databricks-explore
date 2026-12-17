@@ -17,6 +17,8 @@ export const SEVERITY: Record<string, 'high' | 'medium' | 'low' | 'info'> = {
   'region-separation': 'medium',
   'text-obscured': 'medium', // text cut off by an overflow-hidden box or with another element on top of it
   'surface-order': 'medium', // the finding carries its own severity and confidence; a missing data-surface is low confidence
+  'selection-contrast': 'high', // selected text under 4.5:1 against the highlight; the highlight under 3:1 against its surroundings is medium (low from 2:1); no highlight of the app's own is high
+  'focus-contrast': 'medium', // a focus ring under 3:1 against the surface it sits on
   contrast: 'high', // medium for text that is not on a control; the finding carries its own severity
   ...STYLE_SEVERITY,
 }
@@ -77,7 +79,7 @@ export function expectedMatches(x: Expected, f: Finding): boolean {
 
 
 /** What one crawl leaves for the merge: its findings in discovery order, its summary row and its graph. */
-export type Part = { order: number; findings: [string, Finding][]; crawl: Record<string, unknown>; graph: Record<string, unknown>; style?: StylePart; surfaces?: { theme: string; root: string; viewport: string; role: string; bg: string }[] }
+export type Part = { order: number; findings: [string, Finding][]; crawl?: Record<string, unknown>; graph?: Record<string, unknown>; style?: StylePart; surfaces?: { theme: string; root: string; viewport: string; role: string; bg: string }[] }
 
 /** Merges the parts of all crawls, in crawl order, into ui-findings.json and graph.json. Same dedupe, same scoring as one serial run. */
 export function mergeParts(OUT: string, wallSeconds: number, workers: number) {
@@ -89,8 +91,8 @@ export function mergeParts(OUT: string, wallSeconds: number, workers: number) {
   const crawls: Record<string, unknown>[] = []
   const graphs: Record<string, unknown>[] = []
   for (const p of parts) {
-    crawls.push(p.crawl)
-    graphs.push(p.graph)
+    if (p.crawl) crawls.push(p.crawl) // a part from a state probe (selection, focus) has findings only
+    if (p.graph) graphs.push(p.graph)
     for (const [k, f] of p.findings) {
       const have = findings.get(k)
       if (!have) findings.set(k, f)
