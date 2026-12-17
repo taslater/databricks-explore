@@ -23,13 +23,14 @@ export async function start(page: Page) {
 /** The picker panel. */
 export const picker = (page: Page) => page.getByTestId('picker')
 
-/** In Drill-down, from the top: demo_lake, a schema, and a click on the object, which opens it as a new graph. */
+/** In Drill-down, from the top: demo_lake, a schema, and a right-click on the object, then Open in graph, which opens it as a new graph (a plain click only opens its column list). Needs the Graph tab, the one the app starts on. */
 export async function openObject(page: Page, schema: string, name: string) {
   const list = picker(page)
   await list.getByRole('button', { name: 'catalogs', exact: true }).click()
   await list.getByText(LAKE, { exact: true }).first().click()
   await list.getByText(schema, { exact: true }).first().click()
-  await list.getByText(name, { exact: true }).first().click()
+  await list.getByText(name, { exact: true }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Open in graph' }).click()
 }
 
 /** The graph node of a demo_lake table, given as schema.table. */

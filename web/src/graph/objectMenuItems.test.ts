@@ -7,6 +7,7 @@ function deps(columns: () => Promise<string[]> = () => Promise.resolve(['id', 'n
     columns,
     openSql: vi.fn(),
     copy: vi.fn(),
+    inGraph: true,
     addCard: vi.fn(),
     addToGraph: vi.fn(),
     openInGraph: vi.fn(),
@@ -84,5 +85,16 @@ describe('objectMenuItems', () => {
     run(find(items, 'Add to graph'))
     run(find(items, 'Open in graph'))
     expect([d.addCard, d.addToGraph, d.openInGraph].map((f) => vi.mocked(f).mock.calls.length)).toEqual([1, 1, 1])
+  })
+})
+
+describe('objectMenuItems graph items', () => {
+  const labels = (items: MenuItem[]) => items.map((i) => ('label' in i ? i.label : i.kind))
+  it('offers Add to graph and Open in graph only in the Graph tab', () => {
+    expect(labels(objectMenuItems('a.b.c', 'MANAGED', { ...deps(), inGraph: true }))).toEqual(expect.arrayContaining(['Add to graph', 'Open in graph']))
+    const off = labels(objectMenuItems('a.b.c', 'MANAGED', { ...deps(), inGraph: false }))
+    expect(off).not.toContain('Add to graph')
+    expect(off).not.toContain('Open in graph')
+    expect(off).toContain('Add table card to canvas')
   })
 })

@@ -7,6 +7,7 @@ import { GraphView } from '../graph/GraphView'
 import { useUiStore } from '../store/uiStore'
 import { DetailsPanel } from './DetailsPanel'
 import { Picker } from './Picker'
+import { SidebarIcon } from './SidebarIcon'
 import { TopBar } from './TopBar'
 
 /** Layout: collapsible picker | main view | details. */
@@ -54,12 +55,13 @@ export function AppShell() {
           <main className="main" aria-label="Workspace" data-view={view} data-surface={view === 'canvas' || view === 'graph' ? 'recessed' : 'base'}>
             {pickerCollapsed && (
               <button
-                className="show-picker"
+                className="ghost icon-btn show-picker"
                 onClick={() => setPickerCollapsed(false)}
                 title="Show picker"
                 aria-label="Show picker"
+                aria-expanded={false}
               >
-                »
+                <SidebarIcon direction="show" />
               </button>
             )}
             {view === 'graph' ? (
