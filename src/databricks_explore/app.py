@@ -934,6 +934,9 @@ def ask_cancel():
 
 @app.get("/api/canvases")
 def canvas_list():
+    """The saved canvas names. With ?detail=1: [{"name", "modified"}], for the page's switcher."""
+    if request.args.get("detail") == "1":
+        return jsonify(canvases.list_canvas_details())
     return jsonify(canvases.list_canvases())
 
 
@@ -972,6 +975,32 @@ def canvas_revision(name):
 def canvas_undo(name):
     """Restore the state before the last agent write. Another undo goes one agent write further back."""
     return jsonify(canvases.undo_canvas(name))
+
+
+@app.post("/api/canvases/<name>/rename")
+def canvas_rename(name):
+    """Rename a saved canvas. Body {"new_name"}. Answers {"renamed", "revision"}; 400 when the name is bad or taken."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("new_name"), str):
+        return jsonify({"error": "send new_name (a string)"}), 400
+    new, revision = canvases.rename_canvas(name, body["new_name"])
+    return jsonify({"renamed": new, "revision": revision})
+
+
+@app.delete("/api/canvases/<name>")
+def canvas_delete(name):
+    """Move a saved canvas to canvases/.trash/. Answers {"deleted", "trash"}; POST /api/canvases/restore with the trash name undoes it."""
+    return jsonify({"deleted": name, "trash": canvases.delete_canvas(name)})
+
+
+@app.post("/api/canvases/restore")
+def canvas_restore():
+    """Put a deleted canvas back. Body {"trash"}. Answers {"restored", "revision"}; 400 when its name is taken again."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("trash"), str):
+        return jsonify({"error": "send trash (the name a delete answered)"}), 400
+    name, revision = canvases.restore_canvas(body["trash"])
+    return jsonify({"restored": name, "revision": revision})
 
 
 @app.post("/api/canvases/<name>/connect-known")

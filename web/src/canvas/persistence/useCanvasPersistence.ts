@@ -4,6 +4,8 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as api from '../../api/client'
+import { deleteCanvas, listCanvasDetails, renameCanvas, restoreCanvas } from '../../api/canvasManage'
+import { nextAfterDelete } from '../switcher/switcherLogic'
 import { getCanvasRevision, saveCanvasChecked, SaveConflict } from '../../api/agent'
 import type { CanvasDoc } from '../../api/types'
 import { useSaveCanvas, useSetWarehouse } from '../../api/hooks'
@@ -70,6 +72,18 @@ export interface CanvasPersistence {
   open: (name: string) => Promise<void>
   /** Starts a blank canvas under a new `diagram-N` name. Needs no profile or warehouse. Saves pending edits first. */
   newDiagram: () => Promise<void>
+  /**
+   * Renames a saved canvas. When it is the open one, pending edits are saved first and the page follows the new name
+   * (the revision, the save status). Resolves the stored new name; rejects with the server's reason (a taken name, say).
+   */
+  rename: (name: string, newName: string) => Promise<string>
+  /**
+   * Moves a saved canvas to the server's trash. Deleting the open canvas opens the most recently modified other one, or
+   * leaves a blank unnamed canvas when none is left. Resolves the trash name that `restore` takes, and what was opened.
+   */
+  remove: (name: string) => Promise<{ trash: string; opened: string | null }>
+  /** Puts a deleted canvas back, and opens it when `reopen`. Resolves its name. */
+  restore: (trash: string, reopen: boolean) => Promise<string>
 }
 
 /**
@@ -241,67 +255,139 @@ export function useCanvasPersistence(): CanvasPersistence {
   }
 
   function open(name: string): Promise<void> {
-    return enqueue(async () => {
-      await flushPending()
+    return enqueue(() => openNow(name))
+  }
 
-      // The revision first and the file second: a write in between only makes the page reload once more.
-      const revision = await getCanvasRevision(name).then(
-        (r) => r.revision,
-        () => null,
-      )
+  /** The body of `open`, for callers already on the queue. */
+  async function openNow(name: string): Promise<void> {
+    await flushPending()
 
-      let file: CanvasFile
+    // The revision first and the file second: a write in between only makes the page reload once more.
+    const revision = await getCanvasRevision(name).then(
+      (r) => r.revision,
+      () => null,
+    )
+
+    let file: CanvasFile
+    try {
+      const raw = await latest.current.qc.fetchQuery({
+        queryKey: ['canvas', name],
+        queryFn: () => api.getCanvas(name),
+        staleTime: 0,
+        retry: false,
+      })
+      file = parseCanvasFile(raw)
+    } catch (e) {
+      usePersistStore.getState().setStatus('error', `Open failed: ${errorText(e)}`, true)
+      return
+    }
+
+    // The canvas's warehouse becomes the top-bar selection when it differs and a profile is connected.
+    let warehouseError: string | null = null
+    const ui = useUiStore.getState()
+    if (file.warehouse_id && ui.connectedProfile !== null && file.warehouse_id !== ui.warehouseId) {
       try {
-        const raw = await latest.current.qc.fetchQuery({
-          queryKey: ['canvas', name],
-          queryFn: () => api.getCanvas(name),
-          staleTime: 0,
-          retry: false,
-        })
-        file = parseCanvasFile(raw)
+        await latest.current.setWarehouse(file.warehouse_id)
+        useUiStore.getState().setWarehouseId(file.warehouse_id)
       } catch (e) {
-        usePersistStore.getState().setStatus('error', `Open failed: ${errorText(e)}`, true)
-        return
+        warehouseError = `Could not select warehouse ${file.warehouse_id}: ${errorText(e)}`
       }
+    }
 
-      // The canvas's warehouse becomes the top-bar selection when it differs and a profile is connected.
-      let warehouseError: string | null = null
-      const ui = useUiStore.getState()
-      if (file.warehouse_id && ui.connectedProfile !== null && file.warehouse_id !== ui.warehouseId) {
-        try {
-          await latest.current.setWarehouse(file.warehouse_id)
-          useUiStore.getState().setWarehouseId(file.warehouse_id)
-        } catch (e) {
-          warehouseError = `Could not select warehouse ${file.warehouse_id}: ${errorText(e)}`
+    // Loading schedules an autosave through the subscriptions. The baseline below turns that
+    // into a no-op, so opening a canvas never writes it back (a version 1 file stays version 1 until it is changed).
+    usePersistStore.setState({ fileProfile: file.profile ?? null })
+    applyFile(file)
+    const after = useUiStore.getState()
+    const profile = saveProfile()
+    let baseline: string
+    try {
+      baseline = buildFile(name, profile).json
+    } catch (e) {
+      usePersistStore.getState().setStatus('error', `Open failed: ${errorText(e)}`, true)
+      return
+    }
+    usePersistStore.getState().markSaved(baseline)
+    usePersistStore.setState((s) => ({ openSeq: s.openSeq + 1 }))
+    useSyncStore.getState().setConflict(null)
+    if (revision !== null) useSyncStore.getState().setKnown(name, revision)
+
+    const notices: string[] = []
+    if (warehouseError) notices.push(warehouseError)
+    if (after.connectedProfile !== null && file.profile && file.profile !== after.connectedProfile) {
+      notices.push(
+        `Saved under profile "${file.profile}". Connected to "${after.connectedProfile}", so saving records that profile.`,
+      )
+    }
+    if (notices.length > 0) usePersistStore.getState().setStatus('saved', notices.join(' '), warehouseError !== null)
+  }
+
+  /** An empty canvas with no name, as at the first start. Nothing is written until the person names it. */
+  function blankNow() {
+    cancelTimer()
+    usePersistStore.setState({ fileProfile: null, savedJson: null, openSeq: usePersistStore.getState().openSeq + 1 })
+    useCanvasStore.getState().loadState({ canvasName: null, viewport: { x: 0, y: 0, zoom: 1 }, windows: [] })
+    useSketchStore.getState().load([], [])
+    usePersistStore.getState().setStatus('unnamed')
+    useSyncStore.getState().setConflict(null)
+    useSyncStore.getState().setRemote(null)
+  }
+
+  function rename(name: string, newName: string): Promise<string> {
+    return enqueue(async () => {
+      const isOpen = useCanvasStore.getState().canvasName === name
+      if (isOpen) await flushPending()
+      const res = await renameCanvas(name, newName)
+      latest.current.qc.removeQueries({ queryKey: ['canvas', name] })
+      void latest.current.qc.invalidateQueries({ queryKey: ['canvases'] })
+      if (isOpen && useCanvasStore.getState().canvasName === name) {
+        useCanvasStore.getState().setCanvasName(res.renamed)
+        useSyncStore.getState().setKnown(res.renamed, res.revision)
+        useSyncStore.getState().setRemote(null)
+        // Edits that arrived during the request are still waiting to autosave (under the new name); anything else is on disk.
+        if (timer.current === null) {
+          try {
+            usePersistStore.getState().markSaved(buildFile(res.renamed, saveProfile()).json)
+          } catch {
+            // An invalid state keeps its own status.
+          }
         }
       }
+      return res.renamed
+    })
+  }
 
-      // Loading schedules an autosave through the subscriptions. The baseline below turns that
-      // into a no-op, so opening a canvas never writes it back (a version 1 file stays version 1 until it is changed).
-      usePersistStore.setState({ fileProfile: file.profile ?? null })
-      applyFile(file)
-      const after = useUiStore.getState()
-      const profile = saveProfile()
-      let baseline: string
-      try {
-        baseline = buildFile(name, profile).json
-      } catch (e) {
-        usePersistStore.getState().setStatus('error', `Open failed: ${errorText(e)}`, true)
-        return
+  function remove(name: string): Promise<{ trash: string; opened: string | null }> {
+    return enqueue(async () => {
+      const isOpen = useCanvasStore.getState().canvasName === name
+      if (isOpen) await flushPending() // so the trash copy holds the latest edits, and no autosave recreates the file
+      const res = await deleteCanvas(name)
+      latest.current.qc.removeQueries({ queryKey: ['canvas', name] })
+      void latest.current.qc.invalidateQueries({ queryKey: ['canvases'] })
+      let opened: string | null = null
+      if (isOpen) {
+        let next: string | null = null
+        try {
+          next = nextAfterDelete(await listCanvasDetails(), name)
+        } catch {
+          // Without the list, a blank canvas is the safe place to land.
+        }
+        if (next !== null) {
+          await openNow(next)
+          if (useCanvasStore.getState().canvasName === next) opened = next
+        }
+        if (opened === null) blankNow()
       }
-      usePersistStore.getState().markSaved(baseline)
-      usePersistStore.setState((s) => ({ openSeq: s.openSeq + 1 }))
-      useSyncStore.getState().setConflict(null)
-      if (revision !== null) useSyncStore.getState().setKnown(name, revision)
+      return { trash: res.trash, opened }
+    })
+  }
 
-      const notices: string[] = []
-      if (warehouseError) notices.push(warehouseError)
-      if (after.connectedProfile !== null && file.profile && file.profile !== after.connectedProfile) {
-        notices.push(
-          `Saved under profile "${file.profile}". Connected to "${after.connectedProfile}", so saving records that profile.`,
-        )
-      }
-      if (notices.length > 0) usePersistStore.getState().setStatus('saved', notices.join(' '), warehouseError !== null)
+  function restore(trash: string, reopen: boolean): Promise<string> {
+    return enqueue(async () => {
+      const res = await restoreCanvas(trash)
+      void latest.current.qc.invalidateQueries({ queryKey: ['canvases'] })
+      if (reopen) await openNow(res.restored)
+      return res.restored
     })
   }
 
@@ -321,5 +407,5 @@ export function useCanvasPersistence(): CanvasPersistence {
     })
   }
 
-  return { saveCurrent, saveAs, open, newDiagram }
+  return { saveCurrent, saveAs, open, newDiagram, rename, remove, restore }
 }
