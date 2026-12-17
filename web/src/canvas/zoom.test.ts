@@ -63,3 +63,20 @@ describe('maximized', () => {
     expect(zoomLabel(1.25)).toBe('125%')
   })
 })
+
+describe('saving while maximized', () => {
+  it('stores the viewport from before maximizing, and clears it when another canvas loads', async () => {
+    const { persistedViewport, useCanvasStore } = await import('../store/canvasStore')
+    const { buildFile } = await import('./persistence/useCanvasPersistence')
+    const s = useCanvasStore.getState()
+    s.setViewport({ x: 30, y: 40, zoom: 0.4 })
+    expect(persistedViewport(useCanvasStore.getState())).toEqual({ x: 30, y: 40, zoom: 0.4 })
+    s.setViewportBeforeMaximize({ x: 30, y: 40, zoom: 0.4 })
+    s.setViewport(maximizedViewport())
+    expect(persistedViewport(useCanvasStore.getState())).toEqual({ x: 30, y: 40, zoom: 0.4 })
+    expect(buildFile('t', null).file.viewport).toEqual({ x: 30, y: 40, zoom: 0.4 })
+    s.loadState({ canvasName: null, viewport: { x: 1, y: 2, zoom: 1 }, windows: [] })
+    expect(useCanvasStore.getState().viewportBeforeMaximize).toBeNull()
+    expect(persistedViewport(useCanvasStore.getState())).toEqual({ x: 1, y: 2, zoom: 1 })
+  })
+})

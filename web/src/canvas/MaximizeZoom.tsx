@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useCanvasStore } from '../store/canvasStore'
-import { usePersistStore } from './persistence/persistStore'
-import { DEFAULT_ZOOM, maximizedViewport, stepZoom, wheelZoom, zoomLabel, type Viewport } from './zoom'
+import { DEFAULT_ZOOM, maximizedViewport, stepZoom, wheelZoom, zoomLabel } from './zoom'
 
 /** Height reserved under a maximized window for the zoom bar, in screen pixels. */
 export const ZOOM_BAR_HEIGHT = 36
@@ -16,7 +15,6 @@ function setZoom(zoom: number) {
  * was opened in between. Zoom keys and Ctrl/Cmd + wheel work while maximized, because React Flow's own zoom is off then.
  */
 export function useMaximizeZoom(maximized: boolean, stage: RefObject<HTMLElement | null>) {
-  const before = useRef<{ viewport: Viewport; openSeq: number } | null>(null)
   const was = useRef(false)
 
   // A layout effect, so the first maximized frame is already at 100% and never paints at the old zoom.
@@ -24,13 +22,13 @@ export function useMaximizeZoom(maximized: boolean, stage: RefObject<HTMLElement
     if (maximized === was.current) return
     was.current = maximized
     const store = useCanvasStore.getState()
-    const openSeq = usePersistStore.getState().openSeq
     if (maximized) {
-      before.current = { viewport: store.viewport, openSeq }
+      store.setViewportBeforeMaximize(store.viewport)
       store.setViewport(maximizedViewport())
-    } else if (before.current) {
-      if (before.current.openSeq === openSeq) store.setViewport(before.current.viewport)
-      before.current = null
+    } else if (store.viewportBeforeMaximize) {
+      // Opening another canvas clears it, so that canvas keeps its own viewport.
+      store.setViewport(store.viewportBeforeMaximize)
+      store.setViewportBeforeMaximize(null)
     }
   }, [maximized])
 

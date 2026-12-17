@@ -94,3 +94,23 @@ test('maximizing at a small zoom shows the content at 100%, zoom works there, an
   expect(Math.round(restored.width)).toBe(Math.round(smallBox.width))
   expect(Math.round(restored.x)).toBe(Math.round(smallBox.x))
 })
+
+test('a canvas saved while a window is maximized keeps the viewport from before in the file a reload opens', async ({ page }) => {
+  await openCanvas(page)
+  const out = page.getByRole('button', { name: 'Zoom Out' })
+  for (let i = 0; i < 3; i++) await out.click()
+  const before = await viewport(page)
+  const win = page.locator('.react-flow__node-query')
+  await win.getByRole('button', { name: 'Maximize window' }).click()
+  await expect.poll(async () => (await viewport(page)).zoom).toBeCloseTo(1, 3)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+
+  await page.getByRole('button', { name: 'Save as' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('e2e-zoom-max')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Saved canvases').locator('option', { hasText: 'e2e-zoom-max' })).toHaveCount(1)
+  const saved = await (await page.request.get('/api/canvases/e2e-zoom-max')).json()
+  expect(saved.viewport.zoom).toBeCloseTo(before.zoom, 3)
+  expect(saved.viewport.x).toBeCloseTo(before.x, 1)
+  // Opening a canvas fits its content, so what a reload sees is the saved file, checked above.
+})
