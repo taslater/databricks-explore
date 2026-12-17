@@ -480,6 +480,21 @@ button.compact {
   padding: var(--space-1) 0;
 }
 
+/* Icon-only button: a square the height of a control, the icon centered. Hover and focus come from the base button rules. */
+button.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  padding: 0;
+  color: var(--muted);
+}
+
+button.icon-btn:hover:not(:disabled),
+button.icon-btn:focus-visible {
+  color: var(--text);
+}
+
 .show-picker {
   position: absolute;
   top: 8px;
@@ -1041,30 +1056,71 @@ table.cols td {
   white-space: nowrap;
 }
 
-/* Shift-click adds to the graph; keep it from selecting text in the list. */
+/* Keep a click on a row from selecting text in the list. */
 .pick-item,
 .tree-row {
   user-select: none;
 }
 
-/* "+" on an object row: add to the graph without clearing it. Shown on hover or keyboard focus. */
-.pick-add {
-  align-self: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--accent);
-  font-size: var(--fs-sm);
-  line-height: 1;
-  padding: 1px var(--space-1);
-  cursor: pointer;
-  visibility: hidden;
+/* The chevron before a table's name, and the column list it opens. */
+.pick-item {
+  flex-wrap: wrap;
 }
 
-.pick-item:hover .pick-add,
-.tree-row:hover .pick-add,
-.pick-add:focus-visible {
-  visibility: visible;
+button.pick-chev {
+  align-self: center;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.pick-chev:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.pick-cols {
+  flex-basis: 100%;
+  margin: 0 0 var(--space-1) var(--space-4);
+  border-left: 1px solid var(--border);
+  cursor: default;
+  user-select: text;
+}
+
+.pick-col,
+.pick-cols-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 1px var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.pick-cols-note {
+  color: var(--muted);
+}
+
+.pick-cols-note.error {
+  color: var(--danger);
+}
+
+.pick-col .nm {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pick-col .tag {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .tree,
@@ -1087,7 +1143,8 @@ table.cols td {
 }
 
 .tree .tw {
-  width: 10px;
+  width: 16px;
+  flex: none;
   color: var(--muted);
 }
 

@@ -46,6 +46,7 @@ export function useObjectContextMenu() {
           columns: () => loadColumns(fullName),
           openSql: (sql) => void openSqlInCanvas(sql),
           copy: copyText,
+          inGraph: useUiStore.getState().view === 'graph',
           addCard: () => void actions.sendTables([fullName]),
           addToGraph: () => void actions.addObject(fullName),
           openInGraph: () => actions.openObject(fullName),

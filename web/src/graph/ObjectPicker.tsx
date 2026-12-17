@@ -7,7 +7,7 @@ import type { ObjectSummary } from '../api/types'
 import { openSqlInCanvas } from '../ask/canvasAction'
 import { describeFunctionSql } from '../shared/scriptAs'
 import { useUiStore, type PickMode } from '../store/uiStore'
-import { messageOf, useGraphActions } from './actions'
+import { messageOf } from './actions'
 import { shortStamp, shortType } from './format'
 import { useGraphStore } from './graphStore'
 import { tableDragProps } from '../shared/tableDrag'
@@ -17,6 +17,7 @@ import { focusAtEnd, keepInputFocus } from './pickerFocus'
 import { compileFilter, matchName, rankItems, regexError, type Compiled, type Ranked } from './pickerMatch'
 import { completeLast, pathPrefix, resolvePath, splitPath } from './pickerPath'
 import { ObjectMenuHost, useObjectContextMenu } from './objectMenu'
+import { ColumnList, ColumnsChevron, toggleColumns } from './PickColumns'
 
 const MODES: { id: PickMode; label: string }[] = [
   { id: 'drill', label: 'Drill-down' },
@@ -27,42 +28,17 @@ const MODES: { id: PickMode; label: string }[] = [
 /** Lets the filter input hand its key presses to the list that is showing. Returns true when it used the key. */
 type KeyNav = MutableRefObject<((e: KeyboardEvent<HTMLInputElement>) => boolean) | null>
 
-/** Shift, Cmd or Ctrl on a click adds the object to the graph instead of starting a new one, as on the graph itself. */
-const addsToGraph = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => e.shiftKey || e.metaKey || e.ctrlKey
-
 /**
- * Click opens the object as a new graph; with Shift, Cmd or Ctrl it is added to the graph on screen. A function has no
- * graph node, so a click puts DESCRIBE FUNCTION in a new query window (not run) instead.
+ * A click on a table or view opens or closes its column list; adding to the graph is in the row's right-click menu, in the
+ * Graph tab. A function has no columns or graph node, so a click puts DESCRIBE FUNCTION in a new query window (not run).
  */
-type OpenHandler = (fullName: string, add: boolean, type?: string | null) => void
+type OpenHandler = (fullName: string, type?: string | null) => void
 
 function useOpenHandler(): OpenHandler {
-  const actions = useGraphActions()
-  return useCallback(
-    (fullName: string, add: boolean, type?: string | null) => {
-      if (isFunction(type)) openSqlInCanvas(describeFunctionSql(fullName))
-      else if (add) void actions.addObject(fullName)
-      else actions.openObject(fullName)
-    },
-    [actions],
-  )
-}
-
-/** The row's "+" button: adds the object to the graph and keeps what is there. */
-function AddButton({ fullName, onOpen }: { fullName: string; onOpen: OpenHandler }) {
-  return (
-    <button
-      className="pick-add"
-      title="Add to the graph, keeping what is there (or Shift-click the row)"
-      aria-label={`Add ${fullName} to the graph`}
-      onClick={(e) => {
-        e.stopPropagation()
-        onOpen(fullName, true)
-      }}
-    >
-      +
-    </button>
-  )
+  return useCallback((fullName: string, type?: string | null) => {
+    if (isFunction(type)) openSqlInCanvas(describeFunctionSql(fullName))
+    else toggleColumns(fullName)
+  }, [])
 }
 
 /** The type chips, bound to the remembered selection. */
@@ -308,15 +284,11 @@ function DrillDown({
     setTimeout(() => focusAtEnd(inputRef.current), 0) // after React has written the new path into the box
   }
 
-  function pick(x: Item, add: boolean) {
+  function pick(x: Item) {
     if (level === 'catalogs') goAndRefocus({ catalog: x.name, schema: null })
     else if (level === 'schemas') goAndRefocus({ catalog: drill.catalog, schema: x.name })
     else if (x.fullName) {
-      open(x.fullName, add, x.type)
-      if (isFunction(x.type)) return // its description is in a query window; the list stays as it was
-      // Adding keeps the filter, so several objects can be added from one filtered list.
-      if (add) return
-      setFilter(regex ? '' : pathPrefix(drill))
+      open(x.fullName, x.type) // a column list opens or closes, or a function's description opens; the list and the filter stay
     }
   }
 
@@ -333,7 +305,7 @@ function DrillDown({
         const row = showHot ? rows[hot] : undefined
         if (!row) return false
         e.preventDefault()
-        pick(row.item, addsToGraph(e))
+        pick(row.item)
         return true
       }
       if (e.key === 'Tab' && !e.shiftKey && !regex) {
@@ -369,15 +341,16 @@ function DrillDown({
         className={`pick-item${selected ? ' sel' : ''}${showHot && idx === hot ? ' hi' : ''}${dim ? ' dim' : ''}`}
         title={x.fullName ?? (x.comment ? `${x.name}\n${x.comment}` : x.name)}
         onMouseDown={x.fullName ? undefined : keepInputFocus} // catalogs and schemas: the box keeps focus while the path is typed
-        onClick={(e) => pick(x, addsToGraph(e))}
+        onClick={() => pick(x)}
         {...(x.fullName && !isFunction(x.type) ? tableDragProps(x.fullName) : {})}
         {...(x.fullName ? menu(x.fullName, x.type) : {})}
       >
+        {x.fullName && !isFunction(x.type) && <ColumnsChevron fullName={x.fullName} />}
         <span className="nm">
           <Highlighted name={x.name} ranges={r.match.ranges} />
         </span>
         <span className="tag">{shortType(x.type)}</span>
-        {x.fullName && !isFunction(x.type) && <AddButton fullName={x.fullName} onOpen={open} />}
+        {x.fullName && !isFunction(x.type) && <ColumnList fullName={x.fullName} />}
       </li>
     )
   }
@@ -602,17 +575,17 @@ function ObjectLeaf({
       <div
         className="tree-row"
         title={item.full_name}
-        onClick={(e) => onOpen(item.full_name, addsToGraph(e), item.type)}
+        onClick={() => onOpen(item.full_name, item.type)}
         {...(fn ? {} : tableDragProps(item.full_name))}
         {...menu(item.full_name, item.type)}
       >
-        <span className="tw" />
+        {fn ? <span className="tw" /> : <ColumnsChevron fullName={item.full_name} />}
         <span className="nm">
           <Highlighted name={item.name} ranges={match?.ranges ?? []} />
         </span>
         <span className="tag">{shortType(item.type)}</span>
-        {!fn && <AddButton fullName={item.full_name} onOpen={onOpen} />}
       </div>
+      {!fn && <ColumnList fullName={item.full_name} />}
     </li>
   )
 }
@@ -659,13 +632,14 @@ function SearchBrowser({ filter }: { filter: string }) {
             key={o.full_name}
             className="pick-item"
             title={o.full_name}
-            onClick={(e) => open(o.full_name, addsToGraph(e), o.type)}
+            onClick={() => open(o.full_name, o.type)}
             {...(isFunction(o.type) ? {} : tableDragProps(o.full_name))}
             {...menu(o.full_name, o.type)}
           >
+            {!isFunction(o.type) && <ColumnsChevron fullName={o.full_name} />}
             <span className="nm">{o.full_name}</span>
             <span className="tag">{shortType(o.type)}</span>
-            {!isFunction(o.type) && <AddButton fullName={o.full_name} onOpen={open} />}
+            {!isFunction(o.type) && <ColumnList fullName={o.full_name} />}
           </li>
         ))}
       </ul>
