@@ -1,5 +1,6 @@
 // Fitting the view to the canvas content while keeping it clear of the floating toolbars. Pure functions over
 // plain rectangles, so the arithmetic is tested without a browser.
+import { MIN_ZOOM } from './zoom'
 
 export interface Box {
   x: number
@@ -25,7 +26,7 @@ export interface Insets {
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
-export const FIT_MIN_ZOOM = 0.1
+export const FIT_MIN_ZOOM = MIN_ZOOM
 export const FIT_MAX_ZOOM = 1
 const PANEL_GAP = 12
 /** Space kept clear between the content and the edge of the free area. */

@@ -9,8 +9,10 @@ that every save bumps, and agent writes keep the replaced file as a snapshot so 
 """
 import json
 import os
+import re
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Annotated, Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, ValidationError, model_validator
@@ -273,6 +275,23 @@ def list_canvases() -> list[str]:
     return sorted(p.stem for p in CANVASES.glob("*.json"))
 
 
+def trash_dir():
+    """data/canvases/.trash/: deleted canvases, kept so a delete can be undone. Not listed (list_canvases reads only *.json here)."""
+    return CANVASES / ".trash"
+
+
+def list_canvas_details() -> list[dict]:
+    """[{"name", "modified"}] for every saved canvas, name order. `modified` is the file's last write (UTC, ISO 8601, milliseconds)."""
+    out = []
+    for p in sorted(CANVASES.glob("*.json")):
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            continue
+        out.append({"name": p.stem, "modified": datetime.fromtimestamp(mtime, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")})
+    return out
+
+
 def history_dir(name: str):
     """data/canvas_history/<name>/: the revision counter and the snapshots of one canvas."""
     return CANVASES.parent / "canvas_history" / dbx.safe(name)
@@ -357,6 +376,7 @@ def undo_canvas(name: str) -> dict:
         if not snaps:
             raise CanvasInvalid(f"nothing to undo for canvas {name}")
         data = json.loads(snaps[-1].read_text(encoding="utf-8"))
+        data["name"] = name  # a snapshot from before a rename carries the old name; undo restores the content, not the name
         _, rev = write_canvas(data, by="undo")
         snaps[-1].unlink(missing_ok=True)
         return {"name": name, "revision": rev, "snapshots": len(_snapshots(name))}
@@ -377,3 +397,61 @@ def load_canvas(name: str) -> dict:
     if canvas.name != name:
         raise CanvasInvalid(f'name: "{canvas.name}" does not match file name "{name}"')
     return data
+
+
+def delete_canvas(name: str) -> str:
+    """Move a saved canvas to data/canvases/.trash/ (not deleted outright). Returns the trash file's name, for restore_canvas.
+
+    The revision counter and undo snapshots stay, so a restore or a later canvas of the same name keeps counting."""
+    with LOCK:
+        info = revision_info(name)  # CanvasNotFound for an unknown name
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        target = trash_dir() / f"{name}.{stamp}.r{info['revision']}.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(path_for(name), target)
+        return target.name
+
+
+def restore_canvas(trash_name: str) -> tuple[str, int]:
+    """Put a trashed canvas back under its name. Returns (name, revision). CanvasInvalid when the name is taken again."""
+    with LOCK:
+        if not isinstance(trash_name, str) or trash_name != Path(trash_name).name or not trash_name.endswith(".json"):
+            raise CanvasNotFound(f"nothing in the trash named {trash_name}")
+        src = trash_dir() / trash_name
+        if not src.is_file():
+            raise CanvasNotFound(f"nothing in the trash named {trash_name}")
+        data = json.loads(src.read_text(encoding="utf-8"))
+        name = parse_canvas(data).name
+        if any(s.lower() == name.lower() for s in list_canvases()):
+            raise CanvasInvalid(f"a canvas named '{name}' exists again; rename or delete it first")
+        _, rev = write_canvas(data)
+        src.unlink()
+        return name, rev
+
+
+def rename_canvas(name: str, new_name: str, by: str = "ui") -> tuple[str, int]:
+    """Rename a saved canvas (the name inside the file too; undo snapshots and the revision counter move with it).
+    Returns (new name, its revision, one past the old one). CanvasInvalid for a bad or taken name."""
+    with LOCK:
+        info = revision_info(name)  # CanvasNotFound for an unknown name
+        if not isinstance(new_name, str) or not re.match(NAME_PATTERN, new_name):
+            raise CanvasInvalid("new_name: use letters, digits, _ . and - only")
+        if new_name == name:
+            raise CanvasInvalid(f"the canvas already has the name '{name}'")
+        if new_name.lower() == name.lower():
+            raise CanvasInvalid("a rename that changes only the case is not allowed (Windows and macOS keep one file)")
+        taken = [s for s in list_canvases() if s.lower() == new_name.lower()]
+        if taken:
+            raise CanvasInvalid(f"a canvas named '{taken[0]}' already exists")
+        data = load_canvas(name)
+        data["name"] = new_name
+        text = json.dumps(data, indent=2, allow_nan=False)
+        old_hist, new_hist = history_dir(name), history_dir(new_name)
+        carried = _meta(new_name).get("revision")  # a canvas of that name was deleted earlier: keep counting past it
+        rev = max(info["revision"], carried if isinstance(carried, int) else 0) + 1
+        _atomic_write(path_for(new_name), text)
+        if old_hist.is_dir() and not new_hist.exists():  # (a leftover folder of an earlier canvas with that name wins)
+            os.replace(old_hist, new_hist)
+        _atomic_write(new_hist / "meta.json", json.dumps({"revision": rev, "by": by}))
+        path_for(name).unlink()
+        return new_name, rev

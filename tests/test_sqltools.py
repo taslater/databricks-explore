@@ -202,3 +202,8 @@ def test_tables_read_excludes_insert_target():
 
 def test_tables_read_empty_for_no_tables():
     assert tables_read("SELECT 1 AS x") == []
+
+
+def test_default_sample_title_with_dots_and_a_space_expands():
+    out = expand_refs("SELECT * FROM {{dev.crm.t sample}}", {"dev.crm.t sample": "SELECT a FROM dev.crm.t LIMIT 10"})
+    assert cte_names(out) == ["dev_crm_t_sample"]

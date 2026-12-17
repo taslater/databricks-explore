@@ -34,14 +34,17 @@ interface CanvasState {
   /** UI only. Not saved. The window shown filling the canvas, or null. */
   maximizedId: string | null
   setMaximized: (id: string | null) => void
+  /** UI only. Not saved. The viewport from before the window was maximized (the viewport itself is 100% meanwhile), or null. */
+  viewportBeforeMaximize: CanvasViewport | null
+  setViewportBeforeMaximize: (viewport: CanvasViewport | null) => void
   /**
    * Adds a query window with a new id and a unique query_N title. Returns the id. `position` is where it is
    * wanted: it is kept when free, and otherwise moved to free space (see canvas/placement.ts). The same goes
    * for the note and table versions.
    */
-  addQueryWindow: (position: CanvasPoint) => string
-  /** Adds a query window whose SQL is `sql`. Returns the id. */
-  addQueryWindowWithSql: (position: CanvasPoint, sql: string) => string
+  addQueryWindow: (position: CanvasPoint, title?: string) => string
+  /** Adds a query window whose SQL is `sql`. `title` (made valid and unique) replaces the default query_N. Returns the id. */
+  addQueryWindowWithSql: (position: CanvasPoint, sql: string, title?: string) => string
   /** Adds a note window (Markdown text, empty to start). Returns the id. */
   addNoteWindow: (position: CanvasPoint) => string
   /** Adds a table card for the full name catalog.schema.table. Returns the id. */
@@ -112,6 +115,11 @@ export function tableTitleBase(fullName: string): string {
   return name || 'table'
 }
 
+/** The title with braces removed (they cannot appear in a title) and spaces trimmed; `query` if nothing is left. */
+export function validTitleBase(title: string): string {
+  return title.replace(/[{}]/g, '').trim() || 'query'
+}
+
 /**
  * Returns an error message for a title, or null when it is valid.
  * `selfId` is excluded from the uniqueness check so a window can keep its own title.
@@ -157,14 +165,16 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
   windows: [],
   maximizedId: null,
   setMaximized: (maximizedId) => set({ maximizedId }),
+  viewportBeforeMaximize: null,
+  setViewportBeforeMaximize: (viewportBeforeMaximize) => set({ viewportBeforeMaximize }),
 
-  addQueryWindow: (position) => {
+  addQueryWindow: (position, title) => {
     const { windows } = get()
     const id = nextWindowId(windows)
     const win: CanvasWindow = {
       id,
       type: 'query',
-      title: nextQueryTitle(windows),
+      title: title ? nextFreeTitle(windows, validTitleBase(title)) : nextQueryTitle(windows),
       position: placeNew(position, DEFAULT_QUERY_SIZE, windows, get().viewport),
       size: { ...DEFAULT_QUERY_SIZE },
       sql: '',
@@ -175,8 +185,8 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
     return id
   },
 
-  addQueryWindowWithSql: (position, sql) => {
-    const id = get().addQueryWindow(position)
+  addQueryWindowWithSql: (position, sql, title) => {
+    const id = get().addQueryWindow(position, title)
     set({ windows: patch(get().windows, id, { sql }) })
     return id
   },
@@ -340,6 +350,12 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
       viewport: { x: next.viewport.x, y: next.viewport.y, zoom: next.viewport.zoom },
       windows: next.windows,
       maximizedId: null,
+      viewportBeforeMaximize: null,
     })
   },
 }))
+
+/** The viewport to save or report: the one from before maximizing while a window is maximized, else the current one. */
+export function persistedViewport(s: Pick<CanvasState, 'viewport' | 'viewportBeforeMaximize'>): CanvasViewport {
+  return s.viewportBeforeMaximize ?? s.viewport
+}

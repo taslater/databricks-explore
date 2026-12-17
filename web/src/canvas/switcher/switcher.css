@@ -1,0 +1,195 @@
+/* The canvas switcher: the name in the toolbar and the menu behind it. Colors are tokens only. */
+.cs-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cs-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 240px;
+}
+
+.cs-trigger .canvas-name {
+  max-width: 200px;
+}
+
+.cs-note-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cs-link {
+  border: none;
+  background: none;
+  padding: 0 var(--space-1);
+  color: var(--accent-strong);
+  font-weight: var(--fw-strong);
+  text-decoration: underline;
+}
+
+.cs-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  width: 380px;
+  max-width: 90vw;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-pop);
+}
+
+.cs-filter {
+  margin: var(--space-1);
+}
+
+.cs-new,
+.cs-open,
+.cs-act {
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.cs-new {
+  display: flex;
+  gap: var(--space-2);
+  font-weight: var(--fw-strong);
+}
+
+.cs-sep {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border);
+}
+
+.cs-list {
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius);
+}
+
+.cs-row:hover,
+.cs-row:focus-within {
+  background: var(--hover);
+}
+
+.cs-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.cs-open[aria-checked='true'] .cs-name {
+  font-weight: var(--fw-strong);
+}
+
+.cs-mark {
+  flex: 0 0 1em;
+  color: var(--accent-strong);
+}
+
+.cs-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-when {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Row actions are quiet until the row is pointed at or focused, so the list reads as names and times. They stay in the layout and the accessibility tree. */
+.cs-act {
+  flex: 0 0 auto;
+  font-size: var(--fs-sm);
+  padding: 2px var(--space-2);
+  color: var(--muted);
+}
+
+.cs-row:hover .cs-act,
+.cs-row:focus-within .cs-act {
+  color: var(--text);
+}
+
+.cs-row:hover .cs-del,
+.cs-row:focus-within .cs-del {
+  color: var(--danger);
+}
+
+.cs-empty {
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.cs-renaming {
+  padding: var(--space-1);
+}
+
+.cs-inline {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cs-inline input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cs-note {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.cs-error {
+  color: var(--danger);
+}
+
+/* The note under the name in the toolbar floats, so the strip keeps its height. */
+.cs-wrap > .cs-inline {
+  width: 220px;
+}
+
+.cs-wrap > .cs-inline .cs-note {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 40;
+  width: max-content;
+  max-width: 320px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
