@@ -21,6 +21,8 @@ export interface ObjectMenuDeps {
   /** Puts SQL into a new query window, without running it. */
   openSql: (sql: string, title?: string) => void
   copy: (text: string) => void
+  /** The Graph tab is showing: the graph items are offered only then. */
+  inGraph: boolean
   addCard: () => void
   addToGraph: () => void
   openInGraph: () => void
@@ -93,7 +95,11 @@ export function objectMenuItems(fullName: string, type: string | null | undefine
     },
     { kind: 'separator' },
     { kind: 'action', label: 'Add table card to canvas', run: deps.addCard },
-    { kind: 'action', label: 'Add to graph', run: deps.addToGraph },
-    { kind: 'action', label: 'Open in graph', run: deps.openInGraph },
+    ...(deps.inGraph
+      ? ([
+          { kind: 'action', label: 'Add to graph', run: deps.addToGraph },
+          { kind: 'action', label: 'Open in graph', run: deps.openInGraph },
+        ] satisfies MenuItem[])
+      : []),
   ]
 }

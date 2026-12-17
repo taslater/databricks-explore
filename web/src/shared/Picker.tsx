@@ -1,6 +1,7 @@
 import { useConnect, useProfiles, useSetWarehouse, useWarehouses } from '../api/hooks'
 import { ObjectPicker } from '../graph/ObjectPicker'
 import { useUiStore } from '../store/uiStore'
+import { SidebarIcon } from './SidebarIcon'
 import { warehouseLabel } from './warehouseLabel'
 
 export { TABLE_DRAG_MIME, tableDragProps } from './tableDrag'
@@ -30,8 +31,8 @@ export function Picker({ onCollapse }: PickerProps) {
     <aside className="picker" data-surface="base" aria-label="Picker">
       <div className="panel-header">
         <strong>Picker</strong>
-        <button onClick={onCollapse} title="Hide picker" aria-label="Hide picker">
-          «
+        <button className="ghost icon-btn" onClick={onCollapse} title="Hide picker" aria-label="Hide picker" aria-expanded={true}>
+          <SidebarIcon direction="hide" />
         </button>
       </div>
 
