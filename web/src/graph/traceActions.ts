@@ -1,7 +1,7 @@
 // Starting and ending a column trace: read the path, add the tables it needs, load their columns; and put the graph back.
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { getObjectFresh } from '../api/catalogFreshness'
+import * as api from '../api/client'
 import { getColumnTrace, traceKey, type TraceDirection, type TraceRequest } from '../api/columnTrace'
 import { useUiStore } from '../store/uiStore'
 import { columnsOf } from './columns'
@@ -68,7 +68,7 @@ export function makeTraceActions(qc: QueryClient) {
           .filter((n) => !n.data.columns && data.tables.some((t) => t.toLowerCase() === n.id.toLowerCase()))
           .map(async (n) => {
             try {
-              const obj = await qc.fetchQuery({ queryKey: ['object', profile, n.id], queryFn: () => getObjectFresh(n.id), staleTime: 60_000, retry: false })
+              const obj = await qc.fetchQuery({ queryKey: ['object', profile, n.id], queryFn: () => api.getObject(n.id), staleTime: 60_000, retry: false })
               columns[n.id] = columnsOf(obj.data)
             } catch {
               // its column rows are left out

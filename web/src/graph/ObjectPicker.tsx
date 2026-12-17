@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject } from 'react'
 import * as api from '../api/client'
-import { recordRefresh } from '../api/catalogFreshness'
+import { invalidateObjects } from '../api/catalogFreshness'
 import { useCatalogs, useFunctions, useObjects, useSchemas, useSearch } from '../api/hooks'
 import type { ObjectSummary } from '../api/types'
 import { openSqlInCanvas } from '../ask/canvasAction'
@@ -99,7 +99,7 @@ export function ObjectPicker() {
   async function refresh() {
     setRefreshError(null)
     const opts = { staleTime: 0, retry: false }
-    // What the refresh covers: the columns of tables in this scope are re-read the next time they are used.
+    // What the refresh covers: the server dropped its cached columns in this scope; the page forgets its copies too.
     let scope = ''
     try {
       if (mode === 'drill') {
@@ -129,7 +129,7 @@ export function ObjectPicker() {
       } else {
         await qc.invalidateQueries({ queryKey: ['search'] })
       }
-      recordRefresh(qc, profile, scope)
+      invalidateObjects(qc, profile, scope)
     } catch (e) {
       setRefreshError(messageOf(e))
     }

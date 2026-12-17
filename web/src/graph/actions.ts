@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import * as api from '../api/client'
-import { getObjectFresh, recordRefresh } from '../api/catalogFreshness'
+import { invalidateObjects } from '../api/catalogFreshness'
 import { DEFAULT_TABLE_SIZE, useCanvasStore } from '../store/canvasStore'
 import { useSketchStore } from '../sketch/sketchStore'
 import { useUiStore } from '../store/uiStore'
@@ -140,8 +140,8 @@ export function useGraphActions() {
       const sel = useGraphStore.getState().selection
       if (sel?.kind !== 'node') return
       const id = sel.id
-      // The server re-read the table's details too; the page's copy of them is now older than the refresh.
-      void expand(id, true).then(() => recordRefresh(qc, useUiStore.getState().connectedProfile, id))
+      // The server re-read the table's details too; the page's copy of them is now older.
+      void expand(id, true).then(() => invalidateObjects(qc, useUiStore.getState().connectedProfile, id))
     }
 
     /**
@@ -186,7 +186,7 @@ export function useGraphActions() {
         if (!node.data.columns) {
           const obj = await qc.fetchQuery({
             queryKey: ['object', profile, id],
-            queryFn: () => getObjectFresh(id),
+            queryFn: () => api.getObject(id),
             staleTime: 60_000,
             retry: false,
           })

@@ -13,18 +13,21 @@ async function toGold(page: import('@playwright/test').Page) {
 }
 
 test('the sample window is named after the table, and a refresh brings in new columns and a new age', async ({ page }) => {
-  // A workspace whose table list is 3 hours old until it is refreshed, and whose table gains a column on a refreshed read.
+  // A workspace whose table list is 3 hours old until it is refreshed, and whose table gains a column. Like the real
+  // server, the stub forgets its cached column read when the list is refreshed, so the new column shows up from then on.
+  let serverDropped = false
   await page.route('**/api/objects?*', async (route) => {
     const res = await route.fetch()
     const body = await res.json()
     const refreshed = new URL(route.request().url()).searchParams.get('refresh') === '1'
+    if (refreshed) serverDropped = true
     body.fetched_at = refreshed ? new Date().toISOString() : new Date(Date.now() - 3 * 3600_000).toISOString()
     await route.fulfill({ response: res, json: body })
   })
   await page.route('**/api/object?*', async (route) => {
     const res = await route.fetch()
     const body = await res.json()
-    if (new URL(route.request().url()).searchParams.get('refresh') === '1') body.data.columns.push({ name: 'added_after_refresh' })
+    if (serverDropped) body.data.columns.push({ name: 'added_after_refresh' })
     await route.fulfill({ response: res, json: body })
   })
 
@@ -51,8 +54,12 @@ test('the sample window is named after the table, and a refresh brings in new co
   await page.getByRole('tab', { name: 'Graph' }).click()
   await list.getByRole('button', { name: 'Refresh list' }).click()
   await expect(age).toHaveText('Read just now')
+  // The page forgets everything on a reload; the refresh must still hold.
+  await page.reload()
+  await start(page)
+  await toGold(page)
   await row.click({ button: 'right' })
   await page.getByRole('menuitem', { name: SAMPLE }).click()
-  await expect(titles.nth(2)).toHaveValue(`${LAKE}.gold.dim_store sample_3`)
-  await expect(page.locator('.react-flow__node-query .cm-content').nth(2)).toContainText('added_after_refresh')
+  await expect(titles.last()).toHaveValue(new RegExp(`^${LAKE}\\.gold\\.dim_store sample`))
+  await expect(page.locator('.react-flow__node-query .cm-content').last()).toContainText('added_after_refresh')
 })
