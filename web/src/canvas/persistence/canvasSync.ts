@@ -2,7 +2,7 @@
 // ask. The poll is plain functions over the stores, so it can run from anywhere that stays mounted.
 import * as api from '../../api/client'
 import { getCanvasRevision, type CanvasRevision } from '../../api/agent'
-import { useCanvasStore } from '../../store/canvasStore'
+import { persistedViewport, useCanvasStore } from '../../store/canvasStore'
 import { useSketchStore } from '../../sketch/sketchStore'
 import { fromCanvasFile, parseCanvasFile } from './canvasFile'
 import { usePersistStore, type PersistPhase } from './persistStore'
@@ -36,7 +36,7 @@ export async function reloadInPlace(remote: CanvasRevision, force = false): Prom
   const canvas = useCanvasStore.getState()
   if (canvas.canvasName !== remote.name) return false
   if (!force && usePersistStore.getState().phase !== 'saved') return false // edited while we fetched: the next poll decides
-  const viewport = canvas.viewport
+  const viewport = persistedViewport(canvas)
   const loaded = fromCanvasFile(file)
   useCanvasStore.getState().loadState({ ...loaded, viewport })
   useSketchStore.getState().load(loaded.sketchNodes, loaded.edges)

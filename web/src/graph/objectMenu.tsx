@@ -44,7 +44,7 @@ export function useObjectContextMenu() {
         e.preventDefault()
         const items = objectMenuItems(fullName, type, {
           columns: () => loadColumns(fullName),
-          openSql: (sql) => void openSqlInCanvas(sql),
+          openSql: (sql, title) => void openSqlInCanvas(sql, title),
           copy: copyText,
           addCard: () => void actions.sendTables([fullName]),
           addToGraph: () => void actions.addObject(fullName),

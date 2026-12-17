@@ -8,6 +8,7 @@ import {
   objectKind,
   quoteFullName,
   quoteIdent,
+  sampleTitle,
   selectSql,
   showCreateSql,
 } from './scriptAs'
@@ -80,5 +81,12 @@ describe('objectKind', () => {
     expect(hasDeltaLog('streaming_table')).toBe(true)
     expect(hasDeltaLog('view')).toBe(false)
     expect(hasDeltaLog('metric_view')).toBe(false)
+  })
+})
+
+describe('sampleTitle', () => {
+  it('is the full name and the word sample, without braces', () => {
+    expect(sampleTitle('dev.crm.orders')).toBe('dev.crm.orders sample')
+    expect(sampleTitle('dev.crm.{x}')).toBe('dev.crm.x sample')
   })
 })

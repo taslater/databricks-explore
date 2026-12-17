@@ -37,6 +37,8 @@ import { TableCard, type TableFlowNode } from './nodes/TableCard'
 import { withBoundary } from './nodes/withBoundary'
 import { CanvasToolbar } from './CanvasToolbar'
 import { MAX_INSET, maximizedFrame, type Frame } from './maximize'
+import { MaximizedZoomBar, useMaximizeZoom, ZOOM_BAR_HEIGHT } from './MaximizeZoom'
+import { clampViewport, MAX_ZOOM } from './zoom'
 import { useQueryTables } from './linking/useQueryTables'
 import { tableEdges } from './linking/tableEdges'
 import { facingHandles } from './linking/handles'
@@ -226,7 +228,7 @@ function CanvasInner() {
       setMaxInsets({
         top: MAX_INSET.top,
         right: MAX_INSET.right,
-        bottom: MAX_INSET.bottom,
+        bottom: MAX_INSET.bottom + ZOOM_BAR_HEIGHT,
         left: Math.max(MAX_INSET.left, measured.left),
       })
     }
@@ -236,6 +238,7 @@ function CanvasInner() {
     ro.observe(root)
     return () => ro.disconnect()
   }, [maximized])
+  useMaximizeZoom(maximized, wrapRef)
   const frame = useMemo(() => (maximized ? maximizedFrame(viewport, box, maxInsets) : null), [maximized, viewport, box, maxInsets])
 
   // Escape restores a maximized window, unless it is closing a menu or the person is typing in a field.
@@ -360,6 +363,7 @@ function CanvasInner() {
     addTableWindow(screenToFlowPosition({ x: e.clientX, y: e.clientY }), fullName)
   }
 
+  const shownViewport = useMemo(() => clampViewport(viewport), [viewport])
   const flow = sketchFlowProps(tool, snap)
   const empty = windows.length === 0 && sketchNodes.length === 0
 
@@ -391,8 +395,9 @@ function CanvasInner() {
           onReconnect={interactions.onReconnect}
           onEdgeDoubleClick={interactions.onEdgeDoubleClick}
           connectionMode={flow.connectionMode}
-          viewport={viewport}
+          viewport={shownViewport}
           minZoom={FIT_MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
           onMove={(_, vp) => setViewport(vp)}
           // Backspace would delete a window and its SQL. The Delete key is handled in useSketchKeys instead,
           // and removes only sketch nodes, connectors and table cards.
@@ -414,6 +419,7 @@ function CanvasInner() {
           proOptions={{ hideAttribution: false }}
         >
           <Background gap={GRID} size={1.5} color="var(--canvas-dot)" />
+          {maximized && <MaximizedZoomBar />}
           {!maximized && <Controls orientation="horizontal" showInteractive={false} className="canvas-controls" />}
           {showMinimap && !maximized && <MiniMap pannable zoomable />}
           <Panel position="top-left" className="sk-palette-panel">

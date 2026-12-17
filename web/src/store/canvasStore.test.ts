@@ -3,8 +3,11 @@ import {
   DEFAULT_EDITOR_SPLIT,
   DEFAULT_QUERY_SIZE,
   NEW_WINDOW_EDITOR_SPLIT,
+  titleError,
   useCanvasStore,
+  validTitleBase,
 } from './canvasStore'
+import { sampleTitle } from '../shared/scriptAs'
 import { useRunStore } from '../canvas/runState'
 
 beforeEach(() => {
@@ -70,5 +73,34 @@ describe('adding a block of table cards at given positions', () => {
   it('does nothing for an empty list', () => {
     expect(useCanvasStore.getState().addTableWindowsAt([])).toEqual({})
     expect(useCanvasStore.getState().windows).toEqual([])
+  })
+})
+
+describe('titled query windows', () => {
+  it('use the given title, and the next free one when it is taken', () => {
+    const add = () => useCanvasStore.getState().addQueryWindowWithSql({ x: 0, y: 0 }, 'SELECT 1', 'dev.crm.t sample')
+    const first = add()
+    const second = add()
+    const titles = Object.fromEntries(useCanvasStore.getState().windows.map((w) => [w.id, w.title]))
+    expect(titles[first]).toBe('dev.crm.t sample')
+    expect(titles[second]).toBe('dev.crm.t sample_2')
+  })
+
+  it('strip braces from the title, and fall back to query when nothing is left', () => {
+    expect(validTitleBase(' a{b}.c ')).toBe('ab.c')
+    expect(validTitleBase('{}')).toBe('query')
+    const id = useCanvasStore.getState().addQueryWindowWithSql({ x: 0, y: 0 }, '', '{}')
+    expect(useCanvasStore.getState().windows.find((w) => w.id === id)!.title).toBe('query')
+  })
+
+  it('keep query_N when no title is given', () => {
+    const id = useCanvasStore.getState().addQueryWindowWithSql({ x: 0, y: 0 }, '')
+    expect(useCanvasStore.getState().windows.find((w) => w.id === id)!.title).toBe('query_1')
+  })
+
+  it('give a title that another window can reference as {{title}}', () => {
+    const id = useCanvasStore.getState().addQueryWindowWithSql({ x: 0, y: 0 }, '', sampleTitle('dev.crm.t'))
+    const title = useCanvasStore.getState().windows.find((w) => w.id === id)!.title
+    expect(titleError(title, useCanvasStore.getState().windows, id)).toBeNull()
   })
 })

@@ -9,7 +9,7 @@ import { nextAfterDelete } from '../switcher/switcherLogic'
 import { getCanvasRevision, saveCanvasChecked, SaveConflict } from '../../api/agent'
 import type { CanvasDoc } from '../../api/types'
 import { useSaveCanvas, useSetWarehouse } from '../../api/hooks'
-import { useCanvasStore } from '../../store/canvasStore'
+import { persistedViewport, useCanvasStore } from '../../store/canvasStore'
 import { useSketchStore } from '../../sketch/sketchStore'
 import { useUiStore } from '../../store/uiStore'
 import { fromCanvasFile, parseCanvasFile, toCanvasFile, type CanvasFile } from './canvasFile'
@@ -38,7 +38,9 @@ export function saveProfile(): string | null {
 
 /** Validated file for the current state, plus its JSON for change detection. Throws on invalid state. */
 export function buildFile(name: string, profile: string | null): { file: CanvasFile; json: string } {
-  const { viewport, windows } = useCanvasStore.getState()
+  const state = useCanvasStore.getState()
+  const { windows } = state
+  const viewport = persistedViewport(state)
   const { nodes: sketchNodes, edges } = useSketchStore.getState()
   const warehouseId = useUiStore.getState().warehouseId
   const file = parseCanvasFile(toCanvasFile({ viewport, windows, sketchNodes, edges }, { name, profile, warehouseId }))

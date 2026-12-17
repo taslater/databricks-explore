@@ -3,7 +3,7 @@ import { NodeResizer, type Node, type NodeProps } from '@xyflow/react'
 import { useObject } from '../../api/hooks'
 import type { CanvasWindow } from '../../api/types'
 import { useCanvasStore } from '../../store/canvasStore'
-import { columnNames, selectSql } from '../../shared/scriptAs'
+import { columnNames, sampleTitle, selectSql } from '../../shared/scriptAs'
 import { useUiStore } from '../../store/uiStore'
 import { WindowTitle } from './WindowTitle'
 
@@ -43,6 +43,7 @@ function TableBody({ win, selected }: { win: CanvasWindow; selected: boolean }) 
     addQueryWindowWithSql(
       { x: win.position.x + win.size.w + QUERY_GAP, y: win.position.y },
       previewSql(fullName, columnNames(detail.data?.data.columns)),
+      sampleTitle(fullName),
     )
   }
 
