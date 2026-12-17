@@ -372,6 +372,17 @@ No connection needed. The page polls it every 2 seconds. Response: `{"name": "d"
 
 No connection needed, no body. Puts back the newest snapshot, the file as it was before an agent's last write (the server keeps the last 20 per canvas, under `data/canvas_history/<name>/`), and drops that snapshot. The restore is a write: the revision goes up and `by` is `undo`. Response: `{"name": "d", "revision": 7, "snapshots": 1}`. **400** `{"error": "nothing to undo for canvas d"}` when there is no snapshot, **404** for a missing canvas.
 
+`GET /api/canvases?detail=1` answers `[{"name": "d", "modified": "2026-12-01T09:30:00.123Z"}, ...]` (name order; `modified` is the file's last write, UTC), which the page's canvas switcher sorts and shows.
+
+#### `POST /api/canvases/<name>/rename`
+Body `{"new_name": "e"}`. Renames the canvas: the file, the `name` inside it, its revision counter and undo snapshots move together. Answers `{"renamed": "e", "revision": <one past the old>}`. **400** for a name outside `[A-Za-z0-9_.-]`, the same name, a change of case only, or a name another canvas has (any case); **404** for an unknown canvas.
+
+#### `DELETE /api/canvases/<name>`
+Moves the canvas to `canvases/.trash/` (the list does not show it). Answers `{"deleted": "d", "trash": "d.<stamp>.r<revision>.json"}`. **404** for an unknown canvas.
+
+#### `POST /api/canvases/restore`
+Body `{"trash": "<name a delete answered>"}`. Puts the canvas back under its own name. Answers `{"restored": "d", "revision": <n>}`. **400** when a canvas of that name exists again; **404** when the trash holds no such file.
+
 #### `POST /api/canvases/<name>/connect-known`
 
 Needs a connection. Draws connectors between the table cards of a saved canvas for the relationships the app knows (Unity Catalog foreign keys, mined joins, manual ones), the same as the MCP tool `connect_known` (`contracts/mcp.md`). Body, all optional: `{"ids": ["<card id>", ...], "include_proposed": false, "include_lineage": false}`; `include_lineage` also draws lineage and view-dependency connectors (source to target, labeled `lineage` or `view`; a pair that has a key connector is not drawn twice). Response: `{"added": ["c1", ...], "skipped": {"rejected": 0, "proposed": 1, "existing": 0}, "message": "<the edit report>"}`. The write is saved as an agent write (`by: "agent"`, one snapshot), so the page picks it up through the revision poll and its Undo agent change button reverts it. **400** for a bad body, an id that is not a table card, fewer than two table cards, or no connection; **404** for an unknown canvas. When no new relationship is found nothing is written and `added` is empty.

@@ -12,6 +12,7 @@ import { toCanvasName } from '../shared/canvasName'
 import { ArrangeMenu } from './layout/ArrangeMenu'
 import { LayoutDoctor } from './layout/LayoutDoctor'
 import { useLayoutUi } from './layout/layoutStore'
+import { CanvasSwitcher } from './switcher/CanvasSwitcher'
 
 const PHASE_LABEL: Record<PersistPhase, string> = {
   unnamed: 'Not saved',
@@ -35,7 +36,6 @@ type DialogState =
   | { kind: 'name'; initial: string; error?: string }
   | { kind: 'replace'; name: string }
   | { kind: 'discard-new' }
-  | { kind: 'discard-open'; name: string }
 
 interface CanvasToolbarProps {
   onAddQuery: () => void
@@ -44,7 +44,7 @@ interface CanvasToolbarProps {
   onToggleMinimap: () => void
 }
 
-/** Add a window, Run all windows, Save, the saved-canvases select with Open, Save as, Minimap and the More menu (New diagram, Doctor), the canvas name, the save status, and the layout Doctor and Arrange buttons. Mounted in a React Flow panel. */
+/** Add a window, Run all windows, Save, Save as, Minimap and the More menu (New diagram, Doctor), the canvas switcher (name, menu), the save status, and the layout Doctor and Arrange buttons. Mounted in a React Flow panel. */
 export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMinimap }: CanvasToolbarProps) {
   const canvasName = useCanvasStore((s) => s.canvasName)
   const windowCount = useCanvasStore((s) => s.windows.length)
@@ -57,7 +57,6 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
   const messageIsError = usePersistStore((s) => s.messageIsError)
   const canvases = useCanvases(true)
   const persistence = useCanvasPersistence()
-  const [pick, setPick] = useState('')
   const [dialog, setDialog] = useState<DialogState>(null)
   const doctorOpen = useLayoutUi((s) => s.panelOpen)
   const setDoctorOpen = useLayoutUi((s) => s.setPanelOpen)
@@ -106,14 +105,8 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
     else void persistence.newDiagram()
   }
 
-  function onOpen() {
-    if (!pick) return
-    if (hasUnnamedWork) setDialog({ kind: 'discard-open', name: pick })
-    else void persistence.open(pick)
-  }
-
   const [moreOpen, setMoreOpen] = useState(false)
-  // When the strip would wrap (a wide font, a narrow window), Minimap, then Save, then + Note move into More; Save as and Open stay.
+  // When the strip would wrap (a wide font, a narrow window), Minimap, then Save, then + Note move into More; Save as stays.
   const barRef = useRef<HTMLDivElement>(null)
   const overflow = useOverflowLevel(barRef, 3, hasWrapped)
   const minimapInMore = overflow >= 1
@@ -181,36 +174,12 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
           </span>
         )}
         {canvases.isError && <span className="error canvas-message">{canvases.error.message}</span>}
-        <span className="canvas-name" title="Canvas name">
-          {canvasName ?? 'Unnamed canvas'}
-        </span>
+        <CanvasSwitcher persistence={persistence} onSaveAs={onSaveAs} />
         <span className={`canvas-phase ${phase}`} title={PHASE_TITLE[phase]}>
           {PHASE_LABEL[phase]}
         </span>
         <span className="toolbar-sep" />
         <div className="tb-group">
-          <select
-            value={pick}
-            onChange={(e) => setPick(e.target.value)}
-            // An agent can add canvases at any time, so opening the list asks the server again.
-            onMouseDown={() => void canvases.refetch()}
-            onFocus={() => void canvases.refetch()}
-            aria-label="Saved canvases"
-            title="Pick a saved canvas to open"
-            disabled={!canvases.data}
-          >
-            <option value="">— saved canvases —</option>
-            {canvases.data?.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          {pick && (
-            <button data-selection-ui onClick={onOpen}>
-              Open
-            </button>
-          )}
           {!saveInMore && <button onClick={onSave}>Save</button>}
           <button onClick={onSaveAs}>Save as</button>
           {!minimapInMore && (
@@ -305,19 +274,6 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
           onConfirm={() => {
             setDialog(null)
             void persistence.newDiagram()
-          }}
-          onCancel={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'discard-open' && (
-        <ConfirmDialog
-          title="Discard unnamed canvas"
-          message={`Discard the unnamed canvas and open "${dialog.name}"?`}
-          confirmLabel="Discard"
-          destructive
-          onConfirm={() => {
-            setDialog(null)
-            void persistence.open(dialog.name)
           }}
           onCancel={() => setDialog(null)}
         />
