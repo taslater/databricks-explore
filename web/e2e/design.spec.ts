@@ -15,7 +15,7 @@ const SIZES = [
 ]
 
 for (const size of SIZES) for (const font of FONTS) {
-  test(`the Canvas strip is one row, keeps Save as and the saved canvases in view, and More holds the rarer actions at ${size.width}x${size.height} with ${font.name}`, async ({ page }) => {
+  test(`the Canvas strip is one row, keeps Save as and the canvas switcher in view, and More holds the rarer actions at ${size.width}x${size.height} with ${font.name}`, async ({ page }) => {
     await page.setViewportSize(size)
     await start(page)
     if (font.css) await page.addStyleTag({ content: font.css })
@@ -24,9 +24,9 @@ for (const size of SIZES) for (const font of FONTS) {
     await expect(toolbar).toBeVisible()
     const box = (await toolbar.boundingBox())!
     expect(box.height).toBeLessThan(44)
-    // Saving and opening stay in the strip; More holds only the rarer actions.
+    // Saving and the canvas switcher stay in the strip; More holds only the rarer actions.
     await expect(page.getByRole('button', { name: 'Save as' })).toBeVisible()
-    await expect(page.getByLabel('Saved canvases')).toBeVisible()
+    await expect(page.getByTestId('canvas-switcher')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Doctor' })).toHaveCount(0)
     await page.getByRole('button', { name: 'More' }).click()
     await expect(page.getByRole('button', { name: 'New diagram' })).toBeVisible()
