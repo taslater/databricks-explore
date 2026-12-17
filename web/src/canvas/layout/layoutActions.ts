@@ -4,12 +4,14 @@ import type { CanvasDoc } from '../../api/types'
 import type { LayoutChange } from '../../api/layout'
 import { GRID } from '../../sketch/model'
 import { useSketchStore, type LayoutPatch } from '../../sketch/sketchStore'
-import { useCanvasStore } from '../../store/canvasStore'
+import { persistedViewport, useCanvasStore } from '../../store/canvasStore'
 import { toCanvasFile } from '../persistence/canvasFile'
 
 /** The canvas as the browser holds it now, unsaved edits included. Not validated here: the route does that. */
 export function currentDoc(): CanvasDoc {
-  const { viewport, windows, canvasName } = useCanvasStore.getState()
+  const state = useCanvasStore.getState()
+  const { windows, canvasName } = state
+  const viewport = persistedViewport(state)
   const { nodes, edges } = useSketchStore.getState()
   return toCanvasFile(
     { viewport, windows, sketchNodes: nodes, edges },
