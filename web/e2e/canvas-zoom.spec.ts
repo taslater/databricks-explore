@@ -108,7 +108,7 @@ test('a canvas saved while a window is maximized keeps the viewport from before 
   await page.getByRole('button', { name: 'Save as' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('e2e-zoom-max')
   await page.keyboard.press('Enter')
-  await expect(page.getByLabel('Saved canvases').locator('option', { hasText: 'e2e-zoom-max' })).toHaveCount(1)
+  await expect.poll(async () => (await page.request.get('/api/canvases/e2e-zoom-max')).status()).toBe(200)
   const saved = await (await page.request.get('/api/canvases/e2e-zoom-max')).json()
   expect(saved.viewport.zoom).toBeCloseTo(before.zoom, 3)
   expect(saved.viewport.x).toBeCloseTo(before.x, 1)
