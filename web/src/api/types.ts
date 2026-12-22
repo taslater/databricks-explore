@@ -506,6 +506,8 @@ export interface QueryBody {
   params?: Record<string, string | number | boolean>
   max_rows?: number
   windows?: Record<string, string>
+  /** Run in this SQL session (POST /api/sql-session). 409 when it has ended. */
+  session_id?: string
 }
 
 export interface QueryColumn {

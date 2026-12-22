@@ -14,6 +14,7 @@ import { useSketchStore } from '../../sketch/sketchStore'
 import { useUiStore } from '../../store/uiStore'
 import { fromCanvasFile, parseCanvasFile, toCanvasFile, type CanvasFile } from './canvasFile'
 import { usePersistStore } from './persistStore'
+import { sessionCanvasDeleted, sessionCanvasRenamed } from '../sessionStore'
 import { useSyncStore } from './syncStore'
 
 export const AUTOSAVE_DELAY_MS = 1500
@@ -340,6 +341,7 @@ export function useCanvasPersistence(): CanvasPersistence {
       const isOpen = useCanvasStore.getState().canvasName === name
       if (isOpen) await flushPending()
       const res = await renameCanvas(name, newName)
+      sessionCanvasRenamed(name, res.renamed)
       latest.current.qc.removeQueries({ queryKey: ['canvas', name] })
       void latest.current.qc.invalidateQueries({ queryKey: ['canvases'] })
       if (isOpen && useCanvasStore.getState().canvasName === name) {
@@ -364,6 +366,7 @@ export function useCanvasPersistence(): CanvasPersistence {
       const isOpen = useCanvasStore.getState().canvasName === name
       if (isOpen) await flushPending() // so the trash copy holds the latest edits, and no autosave recreates the file
       const res = await deleteCanvas(name)
+      sessionCanvasDeleted(name)
       latest.current.qc.removeQueries({ queryKey: ['canvas', name] })
       void latest.current.qc.invalidateQueries({ queryKey: ['canvases'] })
       let opened: string | null = null
