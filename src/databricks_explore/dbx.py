@@ -9,7 +9,7 @@ from platformdirs import user_data_path
 from databricks.sdk.service.sql import StatementParameterListItem, StatementState
 
 from . import demo
-from . import neighbors, search_terms, sqltools, tablestats, transforms
+from . import neighbors, search_terms, sqlsession, sqltools, tablestats, transforms
 
 
 def default_data_dir(demo: bool = False) -> Path:
@@ -203,19 +203,23 @@ class Explorer:
     def _elapsed(self, t0):
         return int((time.time() - t0) * 1000)
 
-    def _submit(self, sql, params, max_rows, wait):
+    def _submit(self, sql, params, max_rows, wait, session_id=None):
         max_rows = int(max_rows)
         if max_rows < 1:
             raise ValueError("max_rows must be at least 1.")
         if not self.warehouse_id:
             raise RuntimeError("No SQL warehouse selected.")
         wrapped, can_detect = sqltools.wrap_limit(sql, max_rows)
-        se = self.w.statement_execution
-        r = self._call("statement.execute", lambda: se.execute_statement(
-                statement=wrapped, warehouse_id=self.warehouse_id, wait_timeout=wait,
-                parameters=[StatementParameterListItem(name=k, value=str(v)) for k, v in (params or {}).items()]),
-            statement=" ".join(sql.split())[:400], params=params or {}, max_rows=max_rows,
-            limit_wrapped=can_detect)
+        values = [StatementParameterListItem(name=k, value=str(v)) for k, v in (params or {}).items()]
+
+        def run():
+            if session_id:
+                return sqlsession.execute(self.w, session_id, self.warehouse_id, wrapped, wait, values)
+            return self.w.statement_execution.execute_statement(
+                statement=wrapped, warehouse_id=self.warehouse_id, wait_timeout=wait, parameters=values)
+        r = self._call("statement.execute", run,
+                       statement=" ".join(sql.split())[:400], params=params or {}, max_rows=max_rows,
+                       limit_wrapped=can_detect, in_session=bool(session_id))
         return r, max_rows, can_detect
 
     def _await(self, r):
@@ -253,10 +257,12 @@ class Explorer:
             raise RuntimeError(r.status.error.message if r.status.error else r.status.state.value)
         return {**self._collect(r, max_rows, can_detect), "ms": self._elapsed(t)}
 
-    def query_async(self, sql, params=None, max_rows=5000):
-        """Submits without waiting and returns the statement_id. Poll with query_status()."""
+    def query_async(self, sql, params=None, max_rows=5000, session_id=None):
+        """Submits without waiting and returns the statement_id. Poll with query_status().
+
+        With `session_id` (from session_open) the statement shares that session's state; SessionLost when it is gone."""
         t = time.time()
-        r, max_rows, can_detect = self._submit(sql, params, max_rows, wait="0s")
+        r, max_rows, can_detect = self._submit(sql, params, max_rows, wait="0s", session_id=session_id)
         self.jobs[r.statement_id] = {"max_rows": max_rows, "can_detect": can_detect, "t0": t, "ms": None}
         return r.statement_id
 
@@ -281,6 +287,18 @@ class Explorer:
         """Best-effort, asynchronous. Poll query_status() to see CANCELED."""
         self._call("statement.cancel", lambda: self.w.statement_execution.cancel_execution(sid), statement_id=sid)
         return {"statement_id": sid, "cancel_requested": True}
+
+    def session_open(self):
+        """Opens a SQL session on the selected warehouse and returns its id. Pass it to query_async()."""
+        if not self.warehouse_id:
+            raise RuntimeError("No SQL warehouse selected.")
+        return self._call("session.open", lambda: sqlsession.open_session(self.w, self.warehouse_id))
+
+    def session_close(self, session_id):
+        """Ends a SQL session on the selected warehouse, with its variables and temporary objects."""
+        if not self.warehouse_id:
+            raise RuntimeError("No SQL warehouse selected.")
+        self._call("session.close", lambda: sqlsession.close_session(self.w, self.warehouse_id, session_id))
 
     # ---- metastore browsing ----
     def _drop_objects(self, catalog=None, schema=None):

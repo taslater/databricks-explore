@@ -237,6 +237,7 @@ Moves the file to `data/diagrams/.trash/<stem>.<time>.r<revision>.json` (a copy 
 - `sql` (string, required). May contain `:name` parameters and `{{title}}` references.
 - `params` (object, optional, default `{}`). Each value is sent as a named string parameter, the same way `dbx.sql()` sends `str(v)` today. Keys are parameter names without the colon.
 - `max_rows` (integer, optional, default `5000`, must be at least 1). Upper bound: none set.
+- `session_id` (string, optional, `POST /api/query/async` only). Runs the statement in that SQL session (see `POST /api/sql-session`).
 - `windows` (object, optional). Maps window title to that window's SQL. Each `{{title}}` in `sql` becomes a CTE built from that SQL, recursively, with repeated references deduplicated. An unknown title, or a cycle, returns a 500 error whose message names the cycle. If `windows` is omitted, `{{...}}` is not expanded and Databricks reports the SQL error.
 
 **Result shape** (returned by `POST /api/query`, and by `GET /api/query/<id>` once finished):
@@ -286,6 +287,16 @@ Response: 200, Result shape. Errors: 500 `{"error": ...}`, including Databricks 
 Submits the statement without waiting (Databricks `wait_timeout` of `0s`) and returns immediately.
 
 Response: `{"statement_id": "<id>", "sql_hash": "<hash>"}`. `sql_hash` is the hash of the SQL that was submitted, after `{{title}}` expansion (see "Saved results" under the canvas format), which the page stores with the window's result. A SQL error may not show until the first `GET`, where it appears as `state: "FAILED"`.
+
+With a `session_id` whose session has ended (idle for eight hours, or closed), the answer is **409** `{"error": ...}` and the statement did not run.
+
+### `POST /api/sql-session`
+
+*Needs connection and a selected warehouse.* Body: `{}`. Opens a SQL session on the selected warehouse and returns `{"session_id": "<id>"}`. Statements sent with that id share variables, temporary views, tables and functions, `USE` and `SET`; a statement sent without one gets a session of its own. The server keeps no table of sessions. The page holds one id per profile, warehouse and canvas in localStorage (`explorer-sql-sessions`), and asks for one only when a statement needs it. The Databricks endpoint behind this (`/api/2.0/sql/sessions`) is not in the public REST reference; `sqlsession.py` is the only file that uses it.
+
+### `DELETE /api/sql-session/<id>`
+
+Ends the session, with everything temporary in it. Response: `{"closed": "<id>"}`, also when it had already ended.
 
 ### `POST /api/query/tables`
 

@@ -78,6 +78,51 @@ describe('splitStatements', () => {
   })
 })
 
+describe('splitStatements with BEGIN ... END blocks', () => {
+  const one = (sql: string) => expect(texts(`${sql};\nselect 2`)).toEqual([sql, 'select 2'])
+
+  it('keeps a block whole', () => {
+    one('BEGIN\n  DECLARE x INT DEFAULT 5;\n  SELECT x;\nEND')
+    one('begin atomic insert into t values (1); update t set a = 2; end')
+    one('-- setup\nbegin select 1; end')
+    one('main: BEGIN SELECT 1; END main')
+  })
+
+  it('counts nested blocks and CASE, and not the END of IF, LOOP, WHILE, FOR and REPEAT', () => {
+    one('BEGIN BEGIN SELECT 1; END; SELECT 2; END')
+    one('BEGIN SELECT CASE WHEN a THEN 1 END; CASE x WHEN 1 THEN SELECT 1; END CASE; SELECT 3; END')
+    one("BEGIN IF x > 1 THEN SELECT 1; END IF; SELECT if(a, 1, 2); END")
+    one('BEGIN WHILE x > 0 DO SET x = x - 1; END WHILE; FOR r AS SELECT 1 DO SELECT 2; END FOR; END')
+    one('BEGIN l: LOOP LEAVE l; END LOOP l; REPEAT SET x = 1; UNTIL true END REPEAT; END')
+    one('BEGIN DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN SELECT 1; END; SELECT 2; END')
+  })
+
+  it('ignores the words in strings, quoted names, comments and column references', () => {
+    one("BEGIN SELECT 'end', `end`, t.end; /* end */ SELECT 2; -- end\nEND")
+  })
+
+  it('keeps a procedure body whole', () => {
+    one('CREATE OR REPLACE PROCEDURE p() LANGUAGE SQL AS BEGIN SELECT 1; SELECT 2; END')
+  })
+
+  it('still splits a transaction, and a query that only mentions the words', () => {
+    expect(texts('BEGIN TRANSACTION; SELECT 1; COMMIT')).toEqual(['BEGIN TRANSACTION', 'SELECT 1', 'COMMIT'])
+    expect(texts('BEGIN; SELECT 1')).toEqual(['BEGIN', 'SELECT 1'])
+    expect(texts('BEGIN /* x */ TRANSACTION; SELECT 1')).toEqual(['BEGIN /* x */ TRANSACTION', 'SELECT 1'])
+    expect(texts('select begin from t; select case when a then 1 else 2; select 3')).toHaveLength(3)
+  })
+
+  it('takes an unfinished block to the end', () => {
+    expect(texts('BEGIN SELECT 1; SELECT 2')).toEqual(['BEGIN SELECT 1; SELECT 2'])
+  })
+
+  it('runs the whole block from a cursor inside it', () => {
+    const doc = 'select 0; BEGIN SELECT 1; SELECT 2; END; select 3'
+    const at = doc.indexOf('SELECT 2')
+    expect(planRun(doc, at, at, 'current').sqls).toEqual(['BEGIN SELECT 1; SELECT 2; END'])
+  })
+})
+
 describe('statementAt', () => {
   const sql = 'select 1;\n\nselect 2;\n\nselect 3'
   const stmts = splitStatements(sql)
