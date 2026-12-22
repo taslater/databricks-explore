@@ -1,0 +1,336 @@
+/* The Focus tab. Colours are tokens from index.css. */
+.focus-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.fx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface-strip);
+  border-bottom: 1px solid var(--border);
+}
+
+.focus-view.with-picker-toggle .fx-toolbar {
+  padding-left: 48px;
+}
+
+.fx-toolbar select {
+  max-width: 220px;
+}
+
+.fx-sep {
+  align-self: stretch;
+  border-left: 1px solid var(--border);
+}
+
+.fx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.fx-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-toolbar .warn {
+  color: var(--warn);
+}
+
+.fx-follow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent-line);
+}
+
+.fx-split {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- the editor's marks */
+.fx-editor .fx-active-line {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fx-editor .fx-name {
+  text-decoration: underline dotted var(--grey-300);
+  text-underline-offset: 3px;
+}
+
+.fx-badge {
+  margin-left: var(--space-3);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.fx-badge:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.fx-badge.bad,
+.fx-state.bad {
+  color: var(--danger);
+}
+
+.fx-badge.stale,
+.fx-state.stale {
+  color: var(--warn);
+}
+
+.fx-peek {
+  max-width: min(720px, 70vw);
+  max-height: 320px;
+  overflow: auto;
+  padding: var(--space-2);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.fx-peek-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin-bottom: var(--space-1);
+}
+
+/* ---- sampled rows */
+.fx-table {
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.fx-table th,
+.fx-table td {
+  max-width: 220px;
+  padding: 2px var(--space-2);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.fx-table th {
+  font-weight: var(--fw-strong);
+  background: var(--grey-50);
+}
+
+.fx-table .num {
+  text-align: right;
+}
+
+.fx-table .null,
+.fx-table .more {
+  color: var(--muted);
+}
+
+.fx-table .null {
+  font-style: italic;
+}
+
+.fx-table .followed {
+  background: var(--accent-soft);
+}
+
+.fx-scroll {
+  max-height: 290px;
+  overflow: auto;
+}
+
+.fx-empty {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+
+.fx-state {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* ---- all steps */
+.fx-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  list-style: none;
+}
+
+.fx-card {
+  flex: none;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.fx-card.selected {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fx-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 2px var(--space-2) 2px var(--space-3);
+}
+
+.fx-card-name {
+  min-width: 0;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fx-open {
+  min-height: var(--control-h-sm);
+}
+
+.fx-value {
+  font-weight: var(--fw-strong);
+}
+
+.fx-note {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.fx-note.warn {
+  color: var(--warn);
+}
+
+/* Rows of an earlier version stay readable but recede. */
+.stale > .fx-scroll .fx-table,
+.fx-rows.stale .qw-grid {
+  opacity: 0.6;
+}
+
+/* A pressed toggle in a card head. */
+.fx-panel .ghost[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.fx-clause input::placeholder {
+  font-style: italic;
+}
+
+/* ---- one step */
+.fx-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.fx-inputs {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  max-height: 40%;
+  padding: 0 var(--space-3) var(--space-2);
+  overflow: auto;
+}
+
+.fx-input {
+  flex: 0 1 auto;
+  min-width: 220px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.fx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.fx-clause {
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.fx-clause input {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.fx-limit {
+  flex: none;
+}
+
+.fx-sql {
+  position: relative;
+  flex: none;
+  max-height: 35%;
+  margin: 0 var(--space-3) var(--space-2);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.fx-sql pre {
+  margin: 0;
+  padding: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.fx-sql button {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+}
+
+.fx-rows {
+  flex: 1;
+  min-height: 160px;
+  padding: 0 var(--space-2) var(--space-1);
+}
+
+.fx-blank {
+  max-width: 460px;
+  margin: 15vh auto 0;
+  padding: var(--space-4);
+}

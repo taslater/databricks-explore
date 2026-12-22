@@ -96,6 +96,18 @@ Demo mode also has an invented query history (a few hundred statements by six fa
   - A **placeholder table** is a table that does not exist yet: edit its name, and each column's name, type and key marker (click the box to cycle PK and FK) on the card. Link it to the real table once it exists and the card shows the real columns and marks differences. A connector between two tables (real or placeholder) can be saved to the relationship store as a `sketch` edge from its Properties, with optional columns. Nothing is saved to the store automatically.
   - Gray thin links are derived from SQL (`{{title}}` references and tables a query reads) and are read-only. Dark connectors are yours.
 
+## Focus
+The **Focus** tab (experimental) is for one query at a time, where the Canvas is for many. The SQL is on the left and the rows of each of its parts are on the right: every CTE, derived table, temp view, temp table and variable, and each statement's result.
+
+- **Run all** (Shift+Cmd/Ctrl+Enter) samples 10 rows of every step. **Run step** (Cmd/Ctrl+Enter) samples the one at the cursor. Nothing runs on its own: not on opening, typing or hovering.
+- Hover a CTE, temp view or table name in the SQL to see its rows. The badge after each name shows its row count, and a click on it opens the step.
+- **All steps** lists every step with its rows. **One step** shows one step's inputs above its full grid, with a `WHERE`, `ORDER BY` and `LIMIT` that run on the warehouse, and the SQL of the sample.
+- An edit marks only the steps that depend on it as out of date, and the next **Run all** sends only those. When nothing changed, it samples everything again.
+- **Count rows** also counts each step when it runs, to see where a join multiplies rows or a filter drops them. A count computes the whole step, so it is off at first.
+- Right-click a value and choose **Follow** to filter every step that has that column to it, and see where a row changes, multiplies or disappears.
+- The script itself is never run. Each sample is a SELECT of its own: temp views and temp tables become CTEs in it, variables become their expressions, and an `INSERT`, `CREATE TABLE` or `MERGE` shows its source query. A step that reads something the script writes says so. Not covered: `BEGIN ... END` blocks, `USE`, and the rows an `INSERT` adds to a temp table. A sample without `ORDER BY` is whatever rows the warehouse returns first, and a random function gives new values in each sample.
+- **Open in Focus** on a canvas query window copies its SQL here, and **Update query_1** puts it back. Scripts are kept in this browser; sampled rows are not kept.
+
 ## Ask
 The **Ask** tab puts a question to Databricks Genie One in plain language. Press Enter to ask (Shift+Enter for a new line), and the turn shows Genie's progress steps while it works. The answer is Markdown (no raw HTML is rendered). Each SQL statement Genie ran has **Show result** (a grid, fetched when you ask for it) and **Open in Canvas** (a new query window with that SQL). Each table the answer links to is a chip with **Open in Graph** and **Link to concept...** (pick or create a concept, then add a `describes` link). **Cancel** stops a running turn, follow-up questions continue the same conversation, **New conversation** starts over, and **Open in Databricks** goes to the thread in the workspace.
 

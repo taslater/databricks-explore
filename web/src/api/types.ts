@@ -581,6 +581,40 @@ export interface SavedResponse {
 }
 
 /** What POST /api/sql/expand-star sends back: replace `sql[start:end]` of the statement it was given with `text`. */
+/** One previewable part of a script (POST /api/sql/steps). Offsets are UTF-16 positions in the script. */
+export interface SqlStep {
+  /** Stable while the step keeps its name and place: `paid`, `active/recent` (inside `active`), `result#2`. */
+  id: string
+  kind: 'cte' | 'subquery' | 'temp_view' | 'temp_table' | 'variable' | 'write' | 'result' | 'other' | 'table' | 'window'
+  name: string
+  from: number
+  to: number
+  name_from: number
+  name_to: number
+  /** Index of the statement it belongs to. */
+  statement: number
+  parent: string | null
+  inputs: Array<{ kind: 'step' | 'table' | 'window'; id: string; name: string }>
+  /** A SELECT that gives this step's rows by itself, ending so that WHERE, ORDER BY and LIMIT can follow. Null when there is none. */
+  sql: string | null
+  /** Hash of `sql` without spacing and comments. The same key means the same rows. */
+  key: string | null
+  /** Something to know about the sample, for example a write the script makes that Focus does not. */
+  note: string | null
+  /** Why there is no preview. */
+  blocked: string | null
+}
+
+export interface SqlSteps {
+  steps: SqlStep[]
+  /** The tables and canvas windows the script reads. */
+  tables: Array<{ id: string; name: string; sql: string | null; key: string | null; blocked?: string | null }>
+  /** Every place the script names a step, a table or a window. */
+  marks: Array<{ from: number; to: number; id: string }>
+  /** Where the SQL stops making sense, for example an open bracket. `steps` holds what comes before it. */
+  error: string | null
+}
+
 export interface StarExpansion {
   text: string
   start: number

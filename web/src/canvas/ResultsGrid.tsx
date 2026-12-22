@@ -186,10 +186,13 @@ export function ResultsGrid({
   result,
   sourceSql = null,
   onOpenQuery,
+  cellActions,
 }: {
   result: QueryResult
   sourceSql?: string | null
   onOpenQuery?: (sql: string) => void
+  /** More items for a cell's right-click menu, shown first. */
+  cellActions?: (column: string, type: string, value: Cell) => MenuItem[]
 }) {
   const apiRef = useRef<GridApi<Row> | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -357,7 +360,10 @@ export function ResultsGrid({
     const { rowIndex, colId } = m.from
     const raw = api.getDisplayedRowAtIndex(rowIndex)?.data?.[colId] ?? null
     const type = columnTypeName(result.columns[colIdx] ?? { type: '' })
+    const extra = cellActions?.(colName, type, raw) ?? []
     return [
+      ...extra,
+      ...(extra.length > 0 ? [{ kind: 'separator' } as const] : []),
       {
         kind: 'action',
         label: 'Copy value',

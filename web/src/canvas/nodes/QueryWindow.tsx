@@ -13,6 +13,7 @@ import { useCancelQuery, useQueryStatus } from '../../api/hooks'
 import type { CanvasWindow, QueryBody, QueryResult, QueryStatus, StatementState } from '../../api/types'
 import { DEFAULT_EDITOR_SPLIT, queryWindowMap, useCanvasStore } from '../../store/canvasStore'
 import { useUiStore } from '../../store/uiStore'
+import { openWindowInFocus } from '../../focus/openInFocus'
 import { WindowTitle } from './WindowTitle'
 import { ResultsGrid } from '../ResultsGrid'
 import { CopyButton } from '../grid/CopyButton'
@@ -294,6 +295,9 @@ function QueryWindowBody({ win, selected }: { win: CanvasWindow; selected: boole
               </button>
               <button className="nodrag" onClick={cancelRun} disabled={!canCancel}>
                 Cancel
+              </button>
+              <button className="nodrag" onClick={() => openWindowInFocus(win)} disabled={sqlText.trim() === ''} title="See the rows of each CTE and step in the Focus tab">
+                Open in Focus
               </button>
               <span className="hint">{statusText}</span>
               {st?.state === 'SUCCEEDED' && <Summary rowCount={st.row_count} truncated={st.truncated} ms={st.ms} />}

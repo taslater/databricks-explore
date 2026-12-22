@@ -29,8 +29,9 @@ def wrap_limit(sql: str, max_rows: int) -> tuple[str, bool]:
         return sql, False
     if not isinstance(tree, exp.Query):
         return sql, False
-    wrapped = exp.select("*").from_(exp.Subquery(this=tree)).limit(int(max_rows) + 1)
-    return wrapped.sql(dialect="databricks"), True
+    # The text is kept as written. Generating it from the tree would lift nested WITH clauses to the top, where two private CTEs
+    # of the same name collide. The line break keeps a trailing -- comment away from the bracket.
+    return f"SELECT * FROM ({_strip_trailing_semicolons(sql)}\n) LIMIT {int(max_rows) + 1}", True
 
 
 _DIALECT = "databricks"

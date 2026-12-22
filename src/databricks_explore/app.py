@@ -24,6 +24,7 @@ from . import nodemeta
 from . import ontology
 from . import relationships
 from . import relprofile
+from . import sqlsteps
 from . import sqltools
 from . import starexpand
 from . import tablestats
@@ -841,6 +842,20 @@ def expand_star():
         return [c["name"] for c in info.get("columns") or [] if c.get("name")]
 
     return jsonify(starexpand.expand_star(body["sql"], int(body["offset"]), columns_of, body.get("catalog"), body.get("schema")))
+
+
+@app.post("/api/sql/steps")
+def sql_steps():
+    """The parts of a script the Focus tab can preview (CTEs, derived tables, temp views and tables, variables, results), each with
+    a SELECT of its own. Body: {sql, windows?}. No Databricks call: columns are read only from what is already cached."""
+    body = request.json
+    e = STATE["ex"]
+
+    def cached_columns(name):
+        info = e.cached_object(name) if e else None
+        return [c["name"] for c in (info or {}).get("data", {}).get("columns") or [] if c.get("name")]
+
+    return jsonify(sqlsteps.steps(body["sql"], body.get("windows"), cached_columns))
 
 
 @app.post("/api/query/async")

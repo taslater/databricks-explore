@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { parseTypes, type TypeGroup } from '../graph/objectTypes'
 
-export type MainView = 'graph' | 'canvas' | 'concepts' | 'ask'
+export type MainView = 'graph' | 'canvas' | 'focus' | 'concepts' | 'ask'
 
 /** Object picker modes. The legacy UI used the same localStorage key. */
 export type PickMode = 'drill' | 'tree' | 'search'
