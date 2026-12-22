@@ -29,7 +29,7 @@ export function Picker({ onCollapse }: PickerProps) {
 
   return (
     <aside className="picker" data-surface="base" aria-label="Picker">
-      <div className="panel-header">
+      <div className="panel-header picker-header">
         <strong>Picker</strong>
         <button className="ghost icon-btn" onClick={onCollapse} title="Hide picker" aria-label="Hide picker" aria-expanded={true}>
           <SidebarIcon direction="hide" />
