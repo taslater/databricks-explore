@@ -7,6 +7,7 @@ import type { Geometry } from '../sketch/types'
 import { renameInWindows } from '../canvas/linking/refs'
 import { placeNew, revealOnCanvas } from '../canvas/placement'
 import { useRunStore } from '../canvas/runState'
+import { sessionCanvasNamed, sessionCanvasOpened } from '../canvas/sessionStore'
 
 export interface CanvasViewport {
   x: number
@@ -338,13 +339,17 @@ export const useCanvasStore = create<CanvasState>()((set, get) => ({
   setViewport: (viewport) => set({ viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom } }),
 
   canvasName: null,
-  setCanvasName: (canvasName) => set({ canvasName }),
+  setCanvasName: (canvasName) => {
+    sessionCanvasNamed(canvasName)
+    set({ canvasName })
+  },
   loadState: (next) => {
     // Run state belongs to the windows of one open canvas. A reload of the same saved canvas (a live sync)
     // keeps the runs of windows that are still there.
     const keep = next.canvasName !== null && next.canvasName === get().canvasName
     if (keep) useRunStore.getState().clearExcept(new Set(next.windows.map((w) => w.id)))
     else useRunStore.getState().clearAll()
+    sessionCanvasOpened(next.canvasName)
     set({
       canvasName: next.canvasName,
       viewport: { x: next.viewport.x, y: next.viewport.y, zoom: next.viewport.zoom },

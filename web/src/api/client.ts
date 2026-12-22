@@ -172,6 +172,11 @@ export const expandStar = (body: { sql: string; offset: number; catalog?: string
 export const submitQueryAsync = (body: QueryBody) =>
   post<AsyncSubmitResponse>('/api/query/async', body)
 
+/** Opens a SQL session on the selected warehouse. Statements sent with its id share variables, temporary objects, USE and SET. */
+export const openSqlSession = () => post<{ session_id: string }>('/api/sql-session', {})
+
+export const closeSqlSession = (id: string) => del<{ closed: string }>(`/api/sql-session/${enc(id)}`)
+
 /** Hash of each statement after {{title}} expansion. `null` for one that cannot be expanded. */
 export const queryHashes = (body: { statements: string[]; windows?: Record<string, string> }) =>
   post<{ hashes: (string | null)[] }>('/api/query/hashes', body)

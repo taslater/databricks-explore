@@ -8,6 +8,7 @@ Magic words in SQL (matched anywhere in the statement, case-insensitive):
   demo_error  fails with a table-not-found message
   demo_wide   a 60-column result
   demo_big    50,000 rows, so the row cap and the truncated badge show up
+DECLARE VARIABLE v INT DEFAULT 1, SET VAR v = 2 and SELECT v work, in a SQL session (sqlsession.py) or not at all, as on a real warehouse.
 Otherwise the result follows the first demo table named in the SQL (orders when none is named).
 The system tables system.query.history and system.access.table_lineage / column_lineage are answered by demo_history.py.
 The information_schema tag tables (catalog_tags ... column_tags) answer with the few tags in TAGS.
@@ -18,12 +19,14 @@ import json
 import random
 import re
 import time
+import uuid
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import sqlglot
-from . import demo_history, demo_lake, demo_lake_sql, search_terms
+from . import demo_history, demo_lake, demo_lake_sql, search_terms, sqlsession
+from databricks.sdk.errors import NotFound
 from databricks.sdk.service import catalog as uc
 from databricks.sdk.service import iam
 from databricks.sdk.service import sql as sqlsvc
@@ -288,6 +291,26 @@ def _details_rows(params):
     return [{"name": k, "type": "STRING"} for k in ("cat", "sch", "obj", "type", "col", "data_type", "comment", "rank")], sorted(rows, key=lambda r: r[-1])
 
 
+def _variables(low, variables):
+    """The three variable statements the demo understands, against one session's `variables`. None for anything else.
+
+    DECLARE [OR REPLACE] [VARIABLE] v [type] [DEFAULT literal], SET VAR v = literal, and SELECT v."""
+    m = re.match(r"^declare (?:or replace )?(?:variable |var )?(\w+)(?:.*?(?:default|=) *(.+))?$", low)
+    if m:
+        variables[m.group(1)] = (m.group(2) or "").strip("' ") or None
+        return [], []
+    m = re.match(r"^set (?:variable|var) (\w+) *= *(.+)$", low)
+    if m:
+        if m.group(1) not in variables:
+            raise DemoError(f"[UNRESOLVED_VARIABLE] Cannot resolve variable `{m.group(1)}` on search path [`system`.`session`]. SQLSTATE: 42883")
+        variables[m.group(1)] = m.group(2).strip("' ")
+        return [], []
+    m = re.match(r"^(?:select \* from \()?select (\w+)(?:\) limit \d+)?$", low)
+    if m and m.group(1) in variables:
+        return [{"name": m.group(1), "type": "STRING"}], [[variables[m.group(1)]]]
+    return None
+
+
 def result_for(statement, params=None):
     """(columns, rows) for any SQL. Raises DemoError for the `demo_error` magic word."""
     low = " ".join(statement.split()).lower()
@@ -356,6 +379,7 @@ class _Statements:
 
     def __init__(self):
         self.stmts = {}
+        self.sessions = {}  # session id -> its variables
 
     def _delay(self, statement):
         return SLOW_DELAY if "demo_slow" in statement.lower() else NORMAL_DELAY
@@ -390,10 +414,13 @@ class _Statements:
         return sqlsvc.StatementResponse(statement_id=sid, status=sqlsvc.StatementStatus(state=state),
                                         manifest=self._manifest(st), result=self._chunk(sid, 0))
 
-    def execute_statement(self, statement, warehouse_id, wait_timeout=None, parameters=None, **_):
+    def execute_statement(self, statement, warehouse_id, wait_timeout=None, parameters=None, variables=None, **_):
+        """`variables` is the session's. Without one they last for this statement only, as on a real warehouse."""
         params = {p.name: p.value for p in (parameters or [])}
+        low = " ".join(statement.split()).lower()
         try:
-            cols, rows, error = (*result_for(statement, params), None)
+            hit = _variables(low, variables if variables is not None else {})
+            cols, rows, error = (*(hit or result_for(statement, params)), None)
         except DemoError as e:
             cols, rows, error = [], [], str(e)
         sid = f"demo-stmt-{len(self.stmts) + 1}"
@@ -465,8 +492,30 @@ class _CurrentUser:
 
 
 class _ApiClient:
+    def __init__(self, statements):
+        self.statements = statements
+
+    def _sql(self, method, path, body):
+        """The SQL session endpoints (see sqlsession.py), and a statement sent to one."""
+        sessions = self.statements.sessions
+        if method == "POST" and path.startswith(sqlsession.SESSIONS):
+            sid = str(uuid.uuid4())
+            sessions[sid] = {}
+            return {"session_id": sid}
+        sid = body["session_id"] if method == "POST" else path.rsplit("/", 1)[1]
+        if sid not in sessions:
+            raise NotFound(f"Session does not exist: {sid}")
+        if method == "DELETE":
+            del sessions[sid]
+            return {}
+        params = [sqlsvc.StatementParameterListItem.from_dict(p) for p in body.get("parameters", [])]
+        return self.statements.execute_statement(body["statement"], body["warehouse_id"], body.get("wait_timeout"),
+                                                 params, variables=sessions[sid]).as_dict()
+
     def do(self, method, path, body=None, **_):
-        """Only the table-lineage endpoint exists (the lake's items come from demo_lake.lineage_items)."""
+        """The SQL session endpoints and table lineage (the lake's items come from demo_lake.lineage_items)."""
+        if path.startswith("/api/2.0/sql/"):
+            return self._sql(method, path, body)
         name = (body or {}).get("table_name")
         ups, downs = [], []
         for up, down, job in LINEAGE:
@@ -492,8 +541,8 @@ class FakeWorkspaceClient:
         self.schemas = _Schemas()
         self.tables = _Tables()
         self.functions = _Functions()
-        self.api_client = _ApiClient()
         self.statement_execution = _Statements()
+        self.api_client = _ApiClient(self.statement_execution)
 
     def get_workspace_id(self):
         return 1111111111
