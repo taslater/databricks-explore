@@ -7,6 +7,7 @@ import { messageOf } from './actions'
 import { shortType } from './format'
 import { detailMatcher, groupByTable, searchNames, snippet, toEntries, type NameEntry } from './nameSearch'
 import { useObjectContextMenu } from './objectMenu'
+import { Pinned } from './PickHead'
 import { countText, isFunction, passesTypes, presentGroups } from './objectTypes'
 import { ColumnList, ColumnsChevron } from './PickColumns'
 import { keepInputFocus } from './pickerFocus'
@@ -188,13 +189,15 @@ export function SearchBrowser({
 
   return (
     <div ref={listRef}>
-      {names.isError ? <div className="pick-status error">{messageOf(names.error)}</div> : <div className="pick-status" role="status">{status}</div>}
-      {unread.length > 0 && (
-        <div className="pick-status" title={unread.map((e) => `${e.catalog}: ${e.error}`).join('\n')}>
-          {plural(unread.length, 'catalog')} could not be read: {unread.map((e) => e.catalog).join(', ')}
-        </div>
-      )}
-      <PickerTypes present={hits && hits.objects.length ? presentGroups(hits.objects.map((r) => r.item.type)) : null} />
+      <Pinned>
+        {names.isError ? <div className="pick-status error">{messageOf(names.error)}</div> : <div className="pick-status" role="status">{status}</div>}
+        {unread.length > 0 && (
+          <div className="pick-status" title={unread.map((e) => `${e.catalog}: ${e.error}`).join('\n')}>
+            {plural(unread.length, 'catalog')} could not be read: {unread.map((e) => e.catalog).join(', ')}
+          </div>
+        )}
+        <PickerTypes present={hits && hits.objects.length ? presentGroups(hits.objects.map((r) => r.item.type)) : null} />
+      </Pinned>
       {index && !index.all_functions && types.includes('function') && (
         <div className="pick-status">Only functions in schemas you have opened, until a SQL warehouse is running.</div>
       )}
