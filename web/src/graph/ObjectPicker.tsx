@@ -18,6 +18,7 @@ import { completeLast, pathPrefix, resolvePath, splitPath } from './pickerPath'
 import { ObjectMenuHost, useObjectContextMenu } from './objectMenu'
 import { ColumnList, ColumnsChevron } from './PickColumns'
 import { CatalogAge } from './CatalogAge'
+import { PickHead, Pinned } from './PickHead'
 import { PickerTypes, useOpenHandler, type KeyNav, type OpenHandler } from './pickerShared'
 import { SearchBrowser } from './SearchBrowser'
 
@@ -43,6 +44,7 @@ export function ObjectPicker() {
   const setRegex = useUiStore((s) => s.setPickRegex)
   const warehouseId = useUiStore((s) => s.warehouseId)
   const setDrill = useUiStore((s) => s.setDrill)
+  const types = useUiStore((s) => s.pickTypes)
   const qc = useQueryClient()
   // In Drill-down the filter text is the path to where the list is, so it starts as the current position.
   const [filter, setFilter] = useState(() => (mode === 'drill' && !regex ? pathPrefix(drill) : ''))
@@ -110,9 +112,8 @@ export function ObjectPicker() {
     setTimeout(() => focusAtEnd(inputRef.current), 0)
   }
 
-  return (
-    <div className="object-picker">
-      <ObjectMenuHost />
+  const controls = (
+    <>
       <div className="pickbar">
         <select
           value={mode}
@@ -150,15 +151,23 @@ export function ObjectPicker() {
         error={regex ? regexError(filter) : null}
       />
       {refreshError && <div className="error">{refreshError}</div>}
-      {!profile ? (
-        <p className="hint">Connect to browse.</p>
-      ) : mode === 'drill' ? (
-        <DrillDown filter={filter} setFilter={setFilter} regex={regex} navRef={navRef} inputRef={inputRef} />
-      ) : mode === 'tree' ? (
-        <TreeBrowser filter={filter} regex={regex} />
-      ) : (
-        <SearchBrowser filter={filter} regex={regex} navRef={navRef} inputRef={inputRef} onDrill={drillTo} />
-      )}
+    </>
+  )
+
+  return (
+    <div className="object-picker">
+      <ObjectMenuHost />
+      <PickHead listKey={[mode, drill.catalog, drill.schema, filter, ...types].join('/')} controls={controls}>
+        {!profile ? (
+          <p className="hint">Connect to browse.</p>
+        ) : mode === 'drill' ? (
+          <DrillDown filter={filter} setFilter={setFilter} regex={regex} navRef={navRef} inputRef={inputRef} />
+        ) : mode === 'tree' ? (
+          <TreeBrowser filter={filter} regex={regex} />
+        ) : (
+          <SearchBrowser filter={filter} regex={regex} navRef={navRef} inputRef={inputRef} onDrill={drillTo} />
+        )}
+      </PickHead>
     </div>
   )
 }
@@ -358,32 +367,34 @@ function DrillDown({
   const functionsNote = level === 'objects' && functions.isError ? ' · functions unavailable' : ''
   return (
     <>
-      <div className="crumbs">
-        <button className="crumb" onMouseDown={keepInputFocus} onClick={() => goAndRefocus({ catalog: null, schema: null })}>
-          catalogs
-        </button>
-        {drill.catalog && (
-          <>
-            {' › '}
-            <button className="crumb" onMouseDown={keepInputFocus} onClick={() => goAndRefocus({ catalog: drill.catalog, schema: null })}>
-              {drill.catalog}
-            </button>
-          </>
-        )}
-        {drill.schema && (
-          <>
-            {' › '}
-            <b>{drill.schema}</b>
-          </>
-        )}
-      </div>
-      <ListStatus
-        loading={active.isPending}
-        error={active.isError ? messageOf(active.error) : null}
-        text={res?.problem ?? `${shown} ${level} · cached ${shortStamp(active.data?.fetched_at)}${functionsNote}`}
-        title={active.data?.fetched_at ? `Cached ${active.data.fetched_at}` : undefined}
-      />
-      {level === 'objects' && <PickerTypes present={present} />}
+      <Pinned>
+        <div className="crumbs">
+          <button className="crumb" onMouseDown={keepInputFocus} onClick={() => goAndRefocus({ catalog: null, schema: null })}>
+            catalogs
+          </button>
+          {drill.catalog && (
+            <>
+              {' › '}
+              <button className="crumb" onMouseDown={keepInputFocus} onClick={() => goAndRefocus({ catalog: drill.catalog, schema: null })}>
+                {drill.catalog}
+              </button>
+            </>
+          )}
+          {drill.schema && (
+            <>
+              {' › '}
+              <b>{drill.schema}</b>
+            </>
+          )}
+        </div>
+        <ListStatus
+          loading={active.isPending}
+          error={active.isError ? messageOf(active.error) : null}
+          text={res?.problem ?? `${shown} ${level} · cached ${shortStamp(active.data?.fetched_at)}${functionsNote}`}
+          title={active.data?.fetched_at ? `Cached ${active.data.fetched_at}` : undefined}
+        />
+        {level === 'objects' && <PickerTypes present={present} />}
+      </Pinned>
       <ul className="pick-list" ref={listRef}>
         {primary.map((r, i) => renderRow(r, i, false))}
         {primary.length > 0 && rest.length > 0 && <li className="pick-divider" role="separator" />}
@@ -455,13 +466,15 @@ function TreeBrowser({ filter, regex }: { filter: string; regex: boolean }) {
   const open = useOpenHandler()
   return (
     <>
-      <PickerTypes present={null} />
-      <ListStatus
-        loading={catalogs.isPending}
-        error={catalogs.isError ? messageOf(catalogs.error) : null}
-        text={`${catalogs.data?.data.length ?? 0} catalogs · cached ${shortStamp(catalogs.data?.fetched_at)}`}
-        title={catalogs.data?.fetched_at ? `Cached ${catalogs.data.fetched_at}` : undefined}
-      />
+      <Pinned>
+        <PickerTypes present={null} />
+        <ListStatus
+          loading={catalogs.isPending}
+          error={catalogs.isError ? messageOf(catalogs.error) : null}
+          text={`${catalogs.data?.data.length ?? 0} catalogs · cached ${shortStamp(catalogs.data?.fetched_at)}`}
+          title={catalogs.data?.fetched_at ? `Cached ${catalogs.data.fetched_at}` : undefined}
+        />
+      </Pinned>
       <ul className="tree">
         {(catalogs.data?.data ?? []).map((c) => (
           <CatalogBranch key={c.name} name={c.name} type={c.type} filters={filters} onOpen={open} />
