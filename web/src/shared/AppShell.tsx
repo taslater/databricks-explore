@@ -3,6 +3,7 @@ import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels'
 import { AskView } from '../ask/AskView'
 import { CanvasView } from '../canvas/CanvasView'
 import { ConceptsView } from '../concepts/ConceptsView'
+import { FocusView } from '../focus/FocusView'
 import { GraphView } from '../graph/GraphView'
 import { useUiStore } from '../store/uiStore'
 import { DetailsPanel } from './DetailsPanel'
@@ -27,11 +28,11 @@ export function AppShell() {
     else panel.expand()
   }, [pickerCollapsed, pickerRef])
 
-  // The canvas keeps Details collapsed until its Properties button opens it, and Concepts and Ask have no use for it. The graph always shows it.
+  // The canvas keeps Details collapsed until its Properties button opens it, and Focus, Concepts and Ask have no use for it. The graph always shows it.
   useEffect(() => {
     const panel = detailsRef.current
     if (!panel) return
-    if ((view === 'canvas' && !canvasDetailsOpen) || view === 'concepts' || view === 'ask') panel.collapse()
+    if ((view === 'canvas' && !canvasDetailsOpen) || view === 'focus' || view === 'concepts' || view === 'ask') panel.collapse()
     else panel.expand()
   }, [view, canvasDetailsOpen, detailsRef])
 
@@ -66,6 +67,8 @@ export function AppShell() {
             )}
             {view === 'graph' ? (
               <GraphView />
+            ) : view === 'focus' ? (
+              <FocusView />
             ) : view === 'concepts' ? (
               <ConceptsView />
             ) : view === 'ask' ? (

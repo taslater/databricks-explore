@@ -306,6 +306,28 @@ Expands `{{title}}` references when `windows` is given, then returns the fully q
 
 Response: `{"tables": ["main.sales.orders", ...]}`. Unparseable SQL or an unknown or cyclic reference returns 500 `{"error": ...}`.
 
+### `POST /api/sql/steps`
+
+Splits a script into the parts the Focus tab previews. Body: `{"sql": "...", "windows": {"title": "sql"}}` (`windows` only for `{{title}}` references). No Databricks call and no connection needed. Runs nothing.
+
+```json
+{
+  "steps": [{"id": "paid", "kind": "cte", "name": "paid", "from": 5, "to": 60, "name_from": 5, "name_to": 9, "statement": 0,
+             "parent": null, "inputs": [{"kind": "table", "id": "table:demo.sales.orders", "name": "demo.sales.orders"}],
+             "sql": "WITH paid AS (...)\nSELECT * FROM paid", "key": "9f2c...", "note": null, "blocked": null}],
+  "tables": [{"id": "table:demo.sales.orders", "name": "demo.sales.orders", "sql": "SELECT * FROM demo.sales.orders", "key": "..."}],
+  "marks": [{"from": 30, "to": 47, "id": "table:demo.sales.orders"}],
+  "error": null
+}
+```
+
+- `kind`: `cte`, `subquery` (a derived table), `temp_view`, `temp_table`, `variable`, `write` (the query of an INSERT or CREATE), `result`, or `other` (a statement with nothing to preview). Steps come in the order they are evaluated.
+- `sql` is a SELECT that stands on its own and never writes: the CTEs, temp views and temp tables it needs are in its WITH clause, and variables are replaced by their expressions. Except for a `variable`, `WHERE`, `ORDER BY` and `LIMIT` can be appended. It is null when `blocked` says why there is no preview.
+- `key` is a hash of `sql` without spacing and comments, so it changes when the step or anything it reads changes.
+- `note` warns about a sample that differs from a real run, for example a table the script writes to earlier.
+- Offsets are UTF-16 positions in `sql` as sent. `error` names a syntax problem (`Unclosed ( on line 4`); `steps` then holds what comes before it.
+- A name that is both a variable and a column is taken for the column, as Databricks does, when the column is an `AS` alias in the script or belongs to a table whose details are already cached. Otherwise it is taken for the variable.
+
 ### `POST /api/query/hashes`
 
 No connection needed. Body: `{"statements": ["SELECT ...", ...], "windows": {...}?}` (`windows` as in the Query body).

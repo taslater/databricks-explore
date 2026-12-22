@@ -21,6 +21,7 @@ import type {
   ObjectSummary,
   ProfilesResponse,
   QueryBody,
+  SqlSteps,
   StarExpansion,
   QueryResult,
   QueryStatus,
@@ -168,6 +169,9 @@ export const runQuery = (body: QueryBody) => post<QueryResult>('/api/query', bod
 /** The columns for the `*` at `offset` in one statement, and the range they replace. Rejects with a message when it cannot. */
 export const expandStar = (body: { sql: string; offset: number; catalog?: string; schema?: string }) =>
   post<StarExpansion>('/api/sql/expand-star', body)
+
+/** The parts of a script that can be previewed one by one. No Databricks call. */
+export const sqlSteps = (body: { sql: string; windows?: Record<string, string> }) => post<SqlSteps>('/api/sql/steps', body)
 
 export const submitQueryAsync = (body: QueryBody) =>
   post<AsyncSubmitResponse>('/api/query/async', body)

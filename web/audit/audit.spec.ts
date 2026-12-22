@@ -24,7 +24,7 @@ const DENY = /export|download|save as|copy|png|svg|open in|databricks|github|the
 const ONE_WAY = /delete|remove|close|clear/i
 const RETURN_WORDS = /delete|remove|close|clear|hide|undo|cancel|back|restore|dismiss|reset|minimi|collapse|toggle/i
 // 'Graph (populated)' is the Graph tab with the demo lakehouse's fact table opened and two more hops added: what the Graph looks like in use.
-const ROOTS = ['Canvas', 'Graph', 'Graph (populated)', 'Concepts', 'Ask', 'Agent access']
+const ROOTS = ['Canvas', 'Focus', 'Graph', 'Graph (populated)', 'Concepts', 'Ask', 'Agent access']
 const POPULATED = 'Graph (populated)'
 const THEMES = ['light', 'dark'] as const
 type Theme = (typeof THEMES)[number]
@@ -524,6 +524,10 @@ async function crawl(browser: Browser, baseURL: string, dataDir: string, root: s
         if (root === 'Canvas') {
           await page.getByRole('button', { name: '+ Query window' }).click()
           await expect(page.locator('.react-flow__node-query')).toHaveCount(1)
+        }
+        if (root === 'Focus') {
+          await page.getByRole('button', { name: 'Load an example' }).click()
+          await expect(page.locator('[data-step="ranked"]')).toBeVisible()
         }
       }
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;caret-color:transparent!important}' })

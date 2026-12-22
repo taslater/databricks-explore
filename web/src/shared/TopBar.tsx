@@ -8,6 +8,7 @@ import { ThemeToggle } from './ThemeToggle'
 const VIEWS: { id: MainView; label: string }[] = [
   { id: 'graph', label: 'Graph' },
   { id: 'canvas', label: 'Canvas' },
+  { id: 'focus', label: 'Focus' },
   { id: 'concepts', label: 'Concepts' },
   { id: 'ask', label: 'Ask' },
 ]

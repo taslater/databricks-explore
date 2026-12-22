@@ -28,6 +28,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('tab', { name: 'Graph' }).click()
     await openFact(page)
     rows.push(...(await scan(page, 'Graph')))
+    await page.getByRole('tab', { name: 'Focus' }).click()
+    await page.getByRole('button', { name: 'Load an example' }).click()
+    await page.getByRole('button', { name: 'Run all' }).click()
+    await expect(page.locator('[data-step="result"] tbody tr')).toHaveCount(10, { timeout: 20_000 })
+    rows.push(...(await scan(page, 'Focus')))
+    await page.getByRole('button', { name: 'Open priced' }).click()
+    rows.push(...(await scan(page, 'Focus (one step)')))
     for (const tab of ['Concepts', 'Ask']) {
       await page.getByRole('tab', { name: tab }).click()
       rows.push(...(await scan(page, tab)))

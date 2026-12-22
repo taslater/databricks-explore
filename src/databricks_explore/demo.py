@@ -8,6 +8,7 @@ Magic words in SQL (matched anywhere in the statement, case-insensitive):
   demo_error  fails with a table-not-found message
   demo_wide   a 60-column result
   demo_big    50,000 rows, so the row cap and the truncated badge show up
+A query with a CTE or a derived table is evaluated for real (demo_engine.py).
 DECLARE VARIABLE v INT DEFAULT 1, SET VAR v = 2 and SELECT v work, in a SQL session (sqlsession.py) or not at all, as on a real warehouse.
 Otherwise the result follows the first demo table named in the SQL (orders when none is named).
 The system tables system.query.history and system.access.table_lineage / column_lineage are answered by demo_history.py.
@@ -25,7 +26,7 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import sqlglot
-from . import demo_history, demo_lake, demo_lake_sql, search_terms, sqlsession
+from . import demo_engine, demo_history, demo_lake, demo_lake_sql, search_terms, sqlsession
 from databricks.sdk.errors import NotFound
 from databricks.sdk.service import catalog as uc
 from databricks.sdk.service import iam
@@ -305,7 +306,7 @@ def _variables(low, variables):
             raise DemoError(f"[UNRESOLVED_VARIABLE] Cannot resolve variable `{m.group(1)}` on search path [`system`.`session`]. SQLSTATE: 42883")
         variables[m.group(1)] = m.group(2).strip("' ")
         return [], []
-    m = re.match(r"^(?:select \* from \()?select (\w+)(?:\) limit \d+)?$", low)
+    m = re.match(r"^(?:select \* from \()?select (\w+)(?: ?\) limit \d+)?$", low)
     if m and m.group(1) in variables:
         return [{"name": m.group(1), "type": "STRING"}], [[variables[m.group(1)]]]
     return None
@@ -363,6 +364,18 @@ def result_for(statement, params=None):
         return cols, rows
     if "demo_wide" in low:
         return table_rows("demo.metrics.wide_metrics", min(cap or 800, 800))
+    if re.search(r"^\s*with\b|\(\s*select\b", low):  # CTEs and derived tables are really evaluated, so their rows agree with each other
+        try:
+            heads, rows = demo_engine.run(statement, TABLES, table_rows)
+        except demo_engine.CannotRun as e:
+            raise DemoError(str(e))
+        return [{"name": n, "type": _type_name(tt), "type_text": tt} for n, tt in heads], rows
+    if (low.startswith("select") and " from " not in low) or re.match(r"^select \* from [\w.`]+ where ", low):
+        try:  # an expression, or a filtered table; what the engine cannot run keeps the answer below
+            heads, rows = demo_engine.run(statement, TABLES, table_rows)
+            return [{"name": n, "type": _type_name(tt), "type_text": tt} for n, tt in heads], rows
+        except demo_engine.CannotRun:
+            pass
     if re.search(r"group\s+by|count\(", low):
         cols, rows = _daily_revenue(cap or 360)
         return cols, rows

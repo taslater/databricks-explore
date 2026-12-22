@@ -117,8 +117,14 @@ def make_explorer(monkeypatch, tmp_path):
 def test_wrap_limit_wraps_query_with_max_rows_plus_one():
     wrapped, can = sqltools.wrap_limit("SELECT a FROM t", 5000)
     assert can is True
-    assert wrapped.startswith("SELECT * FROM (SELECT a FROM t)")
+    assert wrapped.startswith("SELECT * FROM (SELECT a FROM t\n)")
     assert wrapped.endswith("LIMIT 5001")
+
+
+def test_wrap_limit_keeps_the_sql_as_written():
+    """Lifting the inner WITH would put two CTEs named c in one clause, which the warehouse refuses."""
+    sql = "WITH v AS (WITH c AS (SELECT 1 AS x) SELECT * FROM c), c AS (SELECT * FROM v) SELECT * FROM c -- done"
+    assert sqltools.wrap_limit(sql + "\n;", 10) == (f"SELECT * FROM ({sql}\n) LIMIT 11", True)
 
 
 @pytest.mark.parametrize("sql", ["SELECT * FROM t WHERE ((", "SHOW TABLES", "SELECT 1; SELECT 2", ""])
@@ -338,7 +344,7 @@ def test_post_query_expands_windows_before_running(client, monkeypatch):
                                    "windows": {"w1": "SELECT 1 AS x"}})
     assert r.status_code == 200
     assert calls == [("SELECT * FROM {{w1}}", {"w1": "SELECT 1 AS x"})]
-    assert st.executed[0]["statement"].startswith("SELECT * FROM (SELECT 1 AS x)")
+    assert st.executed[0]["statement"].startswith("SELECT * FROM (SELECT 1 AS x\n)")
 
 
 def test_post_query_without_windows_does_not_expand(client, monkeypatch):
