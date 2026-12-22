@@ -176,7 +176,7 @@ class Explorer:
         c, s, _ = full_name.split(".", 2)
         return f"{safe(c)}/{safe(s)}"
 
-    # ---- SQL warehouse (optional; only used for search-everything) ----
+    # ---- SQL warehouse (optional) ----
     def warehouses(self):
         return self._call("warehouses.list", lambda: [
             {"id": w.id, "name": w.name, "state": w.state.value if w.state else None}
@@ -345,36 +345,6 @@ class Explorer:
                           key=lambda x: x["name"])
         return self._cached(f"{safe(catalog)}/{safe(schema)}/functions.json",
                             lambda: self._call("functions.list", fetch, catalog=catalog, schema=schema), refresh)
-
-    def search(self, q):
-        """Name search. information_schema if a warehouse is set, else whatever schemas are cached locally.
-
-        `q` may be `catalog.schema.name`, `schema.name` or `catalog.`, and `*` or `?` act as wildcards (see search_terms).
-        """
-        term = search_terms.parse_term(q)
-        if self.warehouse_id:
-            params = term.patterns()
-            def conditions(cat, sch, name):
-                return "".join(f"\n                  AND lower({col}) LIKE :{key} ESCAPE '{search_terms.ESCAPE}'"
-                               for key, col in (("cat", cat), ("sch", sch), ("q", name)) if key in params)
-            # Functions come from information_schema.routines, in the same statement, so one warehouse round trip serves both.
-            rows = self.sql(f"""
-                SELECT table_catalog, table_schema, table_name, table_type
-                FROM system.information_schema.tables
-                WHERE left(table_name, 2) <> '__'  -- not NOT startswith(): on information_schema that filter drops every row{conditions("table_catalog", "table_schema", "table_name")}
-                UNION ALL
-                SELECT routine_catalog, routine_schema, routine_name, 'FUNCTION'
-                FROM system.information_schema.routines
-                WHERE left(routine_name, 2) <> '__'{conditions("routine_catalog", "routine_schema", "routine_name")}
-                ORDER BY table_name, table_catalog, table_schema
-                LIMIT 300""", **params)
-            return {"source": "information_schema", "data": [
-                {"full_name": f"{r['table_catalog']}.{r['table_schema']}.{r['table_name']}",
-                 "name": r["table_name"], "type": r["table_type"]} for r in rows]}
-        hits = [o for p in (*self.root.glob("*/*/objects.json"), *self.root.glob("*/*/functions.json"))
-                for o in json.loads(p.read_text(encoding="utf-8"))["data"] if (q.lower() in o["name"].lower() if term.simple else _path_matches(term, o["full_name"]))]
-        return {"source": "cached schemas only (pick a SQL warehouse to search everything)",
-                "data": sorted(hits, key=lambda x: (x["name"], x["full_name"]))[:300]}
 
     def object(self, full_name, refresh=False):
         return self._cached(f"{self._dir(full_name)}/obj/{safe(full_name)}.json",

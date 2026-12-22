@@ -24,9 +24,9 @@ def test_catalog_tools_need_the_app_connected(offline_agent):
         assert "connect a profile in the app first" in a.fails(name, **args), name
 
 
-def test_search_tables_uses_the_warehouse_by_default_and_the_cache_on_request(agent):
+def test_search_tables_covers_all_names_by_default_and_the_cache_on_request(agent):
     out = agent.ok("search_tables", q="order")
-    assert "demo.sales.orders" in out and "information_schema" in out
+    assert "demo.sales.orders" in out and "all names" in out
     cached = agent.ok("search_tables", q="order", scope="cache")
     assert "tables already browsed" in cached
     assert "demo.sales.orders" not in cached  # nothing browsed yet

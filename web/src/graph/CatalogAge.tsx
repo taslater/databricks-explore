@@ -1,13 +1,13 @@
 // How old the list in the picker is: "Read 3 hours ago", ticking, with the exact time in the tooltip. Sits under the refresh button.
 import { useEffect, useState } from 'react'
-import { useCatalogs, useObjects, useSchemas } from '../api/hooks'
+import { useCatalogs, useNames, useObjects, useSchemas } from '../api/hooks'
 import { relativeTime } from '../canvas/snapshot'
 import { useUiStore } from '../store/uiStore'
 
 const TICK_MS = 30_000
 
 /** What each level of the list is called, for the tooltip. */
-const LEVELS = { catalogs: 'The list of catalogs', schemas: 'The list of schemas', objects: 'The list of tables and views' }
+const LEVELS = { catalogs: 'The list of catalogs', schemas: 'The list of schemas', objects: 'The list of tables and views', names: 'The list of all names' }
 
 /** The age of the list on screen. Refreshing the picker re-reads it, and the age follows. Columns are re-read after a refresh, when first used. */
 export function CatalogAge() {
@@ -16,15 +16,15 @@ export function CatalogAge() {
   const catalogs = useCatalogs()
   const schemas = useSchemas(drill.catalog)
   const objects = useObjects(drill.catalog, drill.schema)
+  const names = useNames(mode === 'search')
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), TICK_MS)
     return () => clearInterval(id)
   }, [])
 
-  const level = mode !== 'drill' || !drill.catalog ? 'catalogs' : !drill.schema ? 'schemas' : 'objects'
-  if (mode === 'search') return null
-  const fetchedAt = (level === 'catalogs' ? catalogs : level === 'schemas' ? schemas : objects).data?.fetched_at
+  const level = mode === 'search' ? 'names' : mode !== 'drill' || !drill.catalog ? 'catalogs' : !drill.schema ? 'schemas' : 'objects'
+  const fetchedAt = { catalogs, schemas, objects, names }[level].data?.fetched_at
   if (!fetchedAt) return null
   const exact = new Date(fetchedAt)
   const when = Number.isNaN(exact.getTime()) ? fetchedAt : exact.toLocaleString()

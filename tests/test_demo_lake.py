@@ -51,9 +51,9 @@ def test_three_schemas_and_about_thirty_objects(client):
     assert kinds["gold.revenue_metrics"] == "VIEW"
 
 
-def test_the_lake_stays_out_of_unscoped_lookups(client):
+def test_search_finds_the_lake_with_and_without_its_name(client):
     hits = {h["full_name"] for h in client.get("/api/search?q=order").json["data"]}
-    assert hits == {"demo.sales.orders", "demo.sales.order_items"}
+    assert {"demo.sales.orders", f"{LAKE}.gold.fact_order_lines"} <= hits
     assert f"{LAKE}.gold.fact_order_lines" in {h["full_name"] for h in client.get(f"/api/search?q={LAKE}.gold.fact").json["data"]}
 
 

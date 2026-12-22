@@ -264,6 +264,30 @@ def _project(sql, cols, rows):
         return cols, rows
 
 
+def _details_rows(params):
+    """The answer to nameindex.search_details: columns by name or comment, then tables and functions by comment."""
+    q, c = params["q"], params.get("c")
+
+    def hit(pattern, text):
+        return bool(text) and (search_terms.like_matches(pattern, text) if c else re.search(pattern, text) is not None)
+
+    def in_scope(full):
+        cat, sch, _ = full.split(".")
+        return all(search_terms.like_matches(params[k], v) for k, v in (("cat", cat), ("sch", sch)) if k in params)
+
+    rows = []
+    for full in filter(in_scope, sorted(TABLES)):
+        info = _table_info(full)
+        for col in info.columns or []:
+            named = hit(q, col.name)
+            if named or hit(c or q, col.comment):
+                rows.append([*full.split("."), None, col.name, col.type_text, col.comment, "0" if named else "1"])
+        if hit(c or q, info.comment):
+            rows.append([*full.split("."), info.table_type.value, None, None, info.comment, "1"])
+    rows += [[*f.split("."), "FUNCTION", None, None, text, "1"] for f, text in sorted(FUNCTIONS.items()) if in_scope(f) and hit(c or q, text)]
+    return [{"name": k, "type": "STRING"} for k in ("cat", "sch", "obj", "type", "col", "data_type", "comment", "rank")], sorted(rows, key=lambda r: r[-1])
+
+
 def result_for(statement, params=None):
     """(columns, rows) for any SQL. Raises DemoError for the `demo_error` magic word."""
     low = " ".join(statement.split()).lower()
@@ -300,18 +324,13 @@ def result_for(statement, params=None):
             index = {"cat": 1, "sch": 2, "tbl": 3, "tag": 5, "val": 6}
             rows = [r for r in rows if r[0] in ("table", "column") and all((r[index[k]] or "").lower() == v.lower() for k, v in asked.items())]
         return cols, rows[: cap or len(rows)]
+    if "information_schema.columns" in low and "rank" in low:  # nameindex.search_details
+        return _details_rows(params or {})
+    if low.startswith("select routine_catalog"):  # nameindex's list of functions
+        return [{"name": k, "type": "STRING"} for k in ("routine_catalog", "routine_schema", "routine_name")], [f.split(".") for f in sorted(FUNCTIONS)]
     if "information_schema.tables" in low:
-        asked = {k: str(v) for k, v in (params or {}).items() if k in ("cat", "sch", "q")}  # LIKE patterns, see search_terms
-        hits = [(f.split(".")[0], f.split(".")[1], f.split(".")[2], v[0] if v[0] in ("VIEW", "MATERIALIZED_VIEW") else "BASE TABLE")
-                for f, v in sorted(TABLES.items())
-                if (asked.get("cat") or not demo_lake.is_lake(f))  # an unscoped name search skips the lake, like the tag lookups
-                and all(search_terms.like_matches(p, f.split(".")[{"cat": 0, "sch": 1, "q": 2}[k]]) for k, p in asked.items())]
-        if "information_schema.routines" in low:  # the picker's search asks for functions in the same statement
-            hits += [(f.split(".")[0], f.split(".")[1], f.split(".")[2], "FUNCTION") for f in sorted(FUNCTIONS)
-                     if all(search_terms.like_matches(p, f.split(".")[{"cat": 0, "sch": 1, "q": 2}[k]]) for k, p in asked.items())]
-            hits.sort(key=lambda h: (h[2], h[0], h[1]))
         cols = [{"name": k, "type": "STRING"} for k in ("table_catalog", "table_schema", "table_name", "table_type")]
-        return cols, [list(h) for h in hits][: cap or 300]
+        return cols, [[*f.split("."), v[0]] for f, v in sorted(TABLES.items())][: cap or 300]
     if re.match(r"^(create|insert|drop|alter|use|set|optimize|vacuum|grant|merge|update|delete|truncate)\b", low):
         return [], []
     if re.match(r"^select\s+[\d'\"(]", low) and " from " not in low:
@@ -425,6 +444,9 @@ class _Tables:
     def list(self, catalog_name, schema_name):
         return [_table_info(f) for f in sorted(TABLES) if f.startswith(f"{catalog_name}.{schema_name}.")]
 
+    def list_summaries(self, catalog_name, max_results=None):
+        return [uc.TableSummary(full_name=f, table_type=_table_info(f).table_type) for f in sorted(TABLES) if f.startswith(f"{catalog_name}.")]
+
     def get(self, full_name):
         return _table_info(full_name)
 
@@ -432,6 +454,9 @@ class _Tables:
 class _Warehouses:
     def list(self):
         return [sqlsvc.EndpointInfo(id=i, name=n, state=s) for i, n, s in WAREHOUSES]
+
+    def get(self, id):
+        return next(w for w in self.list() if w.id == id)
 
 
 class _CurrentUser:
