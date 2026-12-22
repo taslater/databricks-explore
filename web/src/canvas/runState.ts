@@ -6,6 +6,8 @@
 import { create } from 'zustand'
 import * as api from '../api/client'
 import type { QueryBody, StatementState } from '../api/types'
+import { refusal } from './sessionSql'
+import { sessionFor, sessionLost } from './sessionStore'
 
 export interface WindowRun {
   /** Changes with every run. A late submit answer for an older run is ignored. */
@@ -187,14 +189,28 @@ function cancelRunning(run: WindowRun): void {
   for (const id of runningIds(run)) api.cancelQuery(id).catch(() => undefined)
 }
 
-/** Submits one statement and records the answer in the store, whether or not the window is on screen. */
+/** Submits one statement, in the canvas's SQL session when it has or needs one, and records the answer in the store, whether or not the window is on screen. */
 export function submitStatement(id: string, token: number, body: QueryBody): void {
-  api
-    .submitQueryAsync(body)
-    .then((res) => useRunStore.getState().submitted(id, token, res.statement_id, res.sql_hash ?? null))
-    .catch((err: unknown) =>
-      useRunStore.getState().submitFailed(id, token, err instanceof Error ? err.message : 'Could not submit the query.'),
-    )
+  void submit(id, token, body).catch((err: unknown) =>
+    useRunStore.getState().submitFailed(id, token, err instanceof Error ? err.message : 'Could not submit the query.'),
+  )
+}
+
+async function submit(id: string, token: number, body: QueryBody): Promise<void> {
+  const no = refusal(body.sql)
+  if (no !== null) throw new Error(no)
+  let session = sessionFor(body.sql)
+  if (session instanceof Promise) {
+    session = await session
+    if (useRunStore.getState().runs[id]?.token !== token) return // the window or its canvas went away meanwhile
+  }
+  try {
+    const res = await api.submitQueryAsync(session === null ? body : { ...body, session_id: session })
+    useRunStore.getState().submitted(id, token, res.statement_id, res.sql_hash ?? null)
+  } catch (e) {
+    if (session !== null && (e as { status?: number }).status === 409) sessionLost(session)
+    throw e
+  }
 }
 
 /** How many statements of the latest run succeeded, and how many it had. */

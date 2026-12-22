@@ -9,7 +9,7 @@ from platformdirs import user_data_path
 from databricks.sdk.service.sql import StatementParameterListItem, StatementState
 
 from . import demo
-from . import neighbors, search_terms, sqltools, tablestats, transforms
+from . import neighbors, search_terms, sqlsession, sqltools, tablestats, transforms
 
 
 def default_data_dir(demo: bool = False) -> Path:
@@ -176,7 +176,7 @@ class Explorer:
         c, s, _ = full_name.split(".", 2)
         return f"{safe(c)}/{safe(s)}"
 
-    # ---- SQL warehouse (optional; only used for search-everything) ----
+    # ---- SQL warehouse (optional) ----
     def warehouses(self):
         return self._call("warehouses.list", lambda: [
             {"id": w.id, "name": w.name, "state": w.state.value if w.state else None}
@@ -203,19 +203,23 @@ class Explorer:
     def _elapsed(self, t0):
         return int((time.time() - t0) * 1000)
 
-    def _submit(self, sql, params, max_rows, wait):
+    def _submit(self, sql, params, max_rows, wait, session_id=None):
         max_rows = int(max_rows)
         if max_rows < 1:
             raise ValueError("max_rows must be at least 1.")
         if not self.warehouse_id:
             raise RuntimeError("No SQL warehouse selected.")
         wrapped, can_detect = sqltools.wrap_limit(sql, max_rows)
-        se = self.w.statement_execution
-        r = self._call("statement.execute", lambda: se.execute_statement(
-                statement=wrapped, warehouse_id=self.warehouse_id, wait_timeout=wait,
-                parameters=[StatementParameterListItem(name=k, value=str(v)) for k, v in (params or {}).items()]),
-            statement=" ".join(sql.split())[:400], params=params or {}, max_rows=max_rows,
-            limit_wrapped=can_detect)
+        values = [StatementParameterListItem(name=k, value=str(v)) for k, v in (params or {}).items()]
+
+        def run():
+            if session_id:
+                return sqlsession.execute(self.w, session_id, self.warehouse_id, wrapped, wait, values)
+            return self.w.statement_execution.execute_statement(
+                statement=wrapped, warehouse_id=self.warehouse_id, wait_timeout=wait, parameters=values)
+        r = self._call("statement.execute", run,
+                       statement=" ".join(sql.split())[:400], params=params or {}, max_rows=max_rows,
+                       limit_wrapped=can_detect, in_session=bool(session_id))
         return r, max_rows, can_detect
 
     def _await(self, r):
@@ -253,10 +257,12 @@ class Explorer:
             raise RuntimeError(r.status.error.message if r.status.error else r.status.state.value)
         return {**self._collect(r, max_rows, can_detect), "ms": self._elapsed(t)}
 
-    def query_async(self, sql, params=None, max_rows=5000):
-        """Submits without waiting and returns the statement_id. Poll with query_status()."""
+    def query_async(self, sql, params=None, max_rows=5000, session_id=None):
+        """Submits without waiting and returns the statement_id. Poll with query_status().
+
+        With `session_id` (from session_open) the statement shares that session's state; SessionLost when it is gone."""
         t = time.time()
-        r, max_rows, can_detect = self._submit(sql, params, max_rows, wait="0s")
+        r, max_rows, can_detect = self._submit(sql, params, max_rows, wait="0s", session_id=session_id)
         self.jobs[r.statement_id] = {"max_rows": max_rows, "can_detect": can_detect, "t0": t, "ms": None}
         return r.statement_id
 
@@ -281,6 +287,18 @@ class Explorer:
         """Best-effort, asynchronous. Poll query_status() to see CANCELED."""
         self._call("statement.cancel", lambda: self.w.statement_execution.cancel_execution(sid), statement_id=sid)
         return {"statement_id": sid, "cancel_requested": True}
+
+    def session_open(self):
+        """Opens a SQL session on the selected warehouse and returns its id. Pass it to query_async()."""
+        if not self.warehouse_id:
+            raise RuntimeError("No SQL warehouse selected.")
+        return self._call("session.open", lambda: sqlsession.open_session(self.w, self.warehouse_id))
+
+    def session_close(self, session_id):
+        """Ends a SQL session on the selected warehouse, with its variables and temporary objects."""
+        if not self.warehouse_id:
+            raise RuntimeError("No SQL warehouse selected.")
+        self._call("session.close", lambda: sqlsession.close_session(self.w, self.warehouse_id, session_id))
 
     # ---- metastore browsing ----
     def _drop_objects(self, catalog=None, schema=None):
@@ -345,36 +363,6 @@ class Explorer:
                           key=lambda x: x["name"])
         return self._cached(f"{safe(catalog)}/{safe(schema)}/functions.json",
                             lambda: self._call("functions.list", fetch, catalog=catalog, schema=schema), refresh)
-
-    def search(self, q):
-        """Name search. information_schema if a warehouse is set, else whatever schemas are cached locally.
-
-        `q` may be `catalog.schema.name`, `schema.name` or `catalog.`, and `*` or `?` act as wildcards (see search_terms).
-        """
-        term = search_terms.parse_term(q)
-        if self.warehouse_id:
-            params = term.patterns()
-            def conditions(cat, sch, name):
-                return "".join(f"\n                  AND lower({col}) LIKE :{key} ESCAPE '{search_terms.ESCAPE}'"
-                               for key, col in (("cat", cat), ("sch", sch), ("q", name)) if key in params)
-            # Functions come from information_schema.routines, in the same statement, so one warehouse round trip serves both.
-            rows = self.sql(f"""
-                SELECT table_catalog, table_schema, table_name, table_type
-                FROM system.information_schema.tables
-                WHERE left(table_name, 2) <> '__'  -- not NOT startswith(): on information_schema that filter drops every row{conditions("table_catalog", "table_schema", "table_name")}
-                UNION ALL
-                SELECT routine_catalog, routine_schema, routine_name, 'FUNCTION'
-                FROM system.information_schema.routines
-                WHERE left(routine_name, 2) <> '__'{conditions("routine_catalog", "routine_schema", "routine_name")}
-                ORDER BY table_name, table_catalog, table_schema
-                LIMIT 300""", **params)
-            return {"source": "information_schema", "data": [
-                {"full_name": f"{r['table_catalog']}.{r['table_schema']}.{r['table_name']}",
-                 "name": r["table_name"], "type": r["table_type"]} for r in rows]}
-        hits = [o for p in (*self.root.glob("*/*/objects.json"), *self.root.glob("*/*/functions.json"))
-                for o in json.loads(p.read_text(encoding="utf-8"))["data"] if (q.lower() in o["name"].lower() if term.simple else _path_matches(term, o["full_name"]))]
-        return {"source": "cached schemas only (pick a SQL warehouse to search everything)",
-                "data": sorted(hits, key=lambda x: (x["name"], x["full_name"]))[:300]}
 
     def object(self, full_name, refresh=False):
         return self._cached(f"{self._dir(full_name)}/obj/{safe(full_name)}.json",

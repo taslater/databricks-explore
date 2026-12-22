@@ -9,6 +9,7 @@ Magic words in SQL (matched anywhere in the statement, case-insensitive):
   demo_wide   a 60-column result
   demo_big    50,000 rows, so the row cap and the truncated badge show up
 A query with a CTE or a derived table is evaluated for real (demo_engine.py).
+DECLARE VARIABLE v INT DEFAULT 1, SET VAR v = 2 and SELECT v work, in a SQL session (sqlsession.py) or not at all, as on a real warehouse.
 Otherwise the result follows the first demo table named in the SQL (orders when none is named).
 The system tables system.query.history and system.access.table_lineage / column_lineage are answered by demo_history.py.
 The information_schema tag tables (catalog_tags ... column_tags) answer with the few tags in TAGS.
@@ -19,12 +20,14 @@ import json
 import random
 import re
 import time
+import uuid
 import zlib
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import sqlglot
-from . import demo_engine, demo_history, demo_lake, demo_lake_sql, search_terms
+from . import demo_engine, demo_history, demo_lake, demo_lake_sql, search_terms, sqlsession
+from databricks.sdk.errors import NotFound
 from databricks.sdk.service import catalog as uc
 from databricks.sdk.service import iam
 from databricks.sdk.service import sql as sqlsvc
@@ -265,6 +268,50 @@ def _project(sql, cols, rows):
         return cols, rows
 
 
+def _details_rows(params):
+    """The answer to nameindex.search_details: columns by name or comment, then tables and functions by comment."""
+    q, c = params["q"], params.get("c")
+
+    def hit(pattern, text):
+        return bool(text) and (search_terms.like_matches(pattern, text) if c else re.search(pattern, text) is not None)
+
+    def in_scope(full):
+        cat, sch, _ = full.split(".")
+        return all(search_terms.like_matches(params[k], v) for k, v in (("cat", cat), ("sch", sch)) if k in params)
+
+    rows = []
+    for full in filter(in_scope, sorted(TABLES)):
+        info = _table_info(full)
+        for col in info.columns or []:
+            named = hit(q, col.name)
+            if named or hit(c or q, col.comment):
+                rows.append([*full.split("."), None, col.name, col.type_text, col.comment, "0" if named else "1"])
+        if hit(c or q, info.comment):
+            rows.append([*full.split("."), info.table_type.value, None, None, info.comment, "1"])
+    rows += [[*f.split("."), "FUNCTION", None, None, text, "1"] for f, text in sorted(FUNCTIONS.items()) if in_scope(f) and hit(c or q, text)]
+    return [{"name": k, "type": "STRING"} for k in ("cat", "sch", "obj", "type", "col", "data_type", "comment", "rank")], sorted(rows, key=lambda r: r[-1])
+
+
+def _variables(low, variables):
+    """The three variable statements the demo understands, against one session's `variables`. None for anything else.
+
+    DECLARE [OR REPLACE] [VARIABLE] v [type] [DEFAULT literal], SET VAR v = literal, and SELECT v."""
+    m = re.match(r"^declare (?:or replace )?(?:variable |var )?(\w+)(?:.*?(?:default|=) *(.+))?$", low)
+    if m:
+        variables[m.group(1)] = (m.group(2) or "").strip("' ") or None
+        return [], []
+    m = re.match(r"^set (?:variable|var) (\w+) *= *(.+)$", low)
+    if m:
+        if m.group(1) not in variables:
+            raise DemoError(f"[UNRESOLVED_VARIABLE] Cannot resolve variable `{m.group(1)}` on search path [`system`.`session`]. SQLSTATE: 42883")
+        variables[m.group(1)] = m.group(2).strip("' ")
+        return [], []
+    m = re.match(r"^(?:select \* from \()?select (\w+)(?: ?\) limit \d+)?$", low)
+    if m and m.group(1) in variables:
+        return [{"name": m.group(1), "type": "STRING"}], [[variables[m.group(1)]]]
+    return None
+
+
 def result_for(statement, params=None):
     """(columns, rows) for any SQL. Raises DemoError for the `demo_error` magic word."""
     low = " ".join(statement.split()).lower()
@@ -301,18 +348,13 @@ def result_for(statement, params=None):
             index = {"cat": 1, "sch": 2, "tbl": 3, "tag": 5, "val": 6}
             rows = [r for r in rows if r[0] in ("table", "column") and all((r[index[k]] or "").lower() == v.lower() for k, v in asked.items())]
         return cols, rows[: cap or len(rows)]
+    if "information_schema.columns" in low and "rank" in low:  # nameindex.search_details
+        return _details_rows(params or {})
+    if low.startswith("select routine_catalog"):  # nameindex's list of functions
+        return [{"name": k, "type": "STRING"} for k in ("routine_catalog", "routine_schema", "routine_name")], [f.split(".") for f in sorted(FUNCTIONS)]
     if "information_schema.tables" in low:
-        asked = {k: str(v) for k, v in (params or {}).items() if k in ("cat", "sch", "q")}  # LIKE patterns, see search_terms
-        hits = [(f.split(".")[0], f.split(".")[1], f.split(".")[2], v[0] if v[0] in ("VIEW", "MATERIALIZED_VIEW") else "BASE TABLE")
-                for f, v in sorted(TABLES.items())
-                if (asked.get("cat") or not demo_lake.is_lake(f))  # an unscoped name search skips the lake, like the tag lookups
-                and all(search_terms.like_matches(p, f.split(".")[{"cat": 0, "sch": 1, "q": 2}[k]]) for k, p in asked.items())]
-        if "information_schema.routines" in low:  # the picker's search asks for functions in the same statement
-            hits += [(f.split(".")[0], f.split(".")[1], f.split(".")[2], "FUNCTION") for f in sorted(FUNCTIONS)
-                     if all(search_terms.like_matches(p, f.split(".")[{"cat": 0, "sch": 1, "q": 2}[k]]) for k, p in asked.items())]
-            hits.sort(key=lambda h: (h[2], h[0], h[1]))
         cols = [{"name": k, "type": "STRING"} for k in ("table_catalog", "table_schema", "table_name", "table_type")]
-        return cols, [list(h) for h in hits][: cap or 300]
+        return cols, [[*f.split("."), v[0]] for f, v in sorted(TABLES.items())][: cap or 300]
     if re.match(r"^(create|insert|drop|alter|use|set|optimize|vacuum|grant|merge|update|delete|truncate)\b", low):
         return [], []
     if re.match(r"^select\s+[\d'\"(]", low) and " from " not in low:
@@ -350,6 +392,7 @@ class _Statements:
 
     def __init__(self):
         self.stmts = {}
+        self.sessions = {}  # session id -> its variables
 
     def _delay(self, statement):
         return SLOW_DELAY if "demo_slow" in statement.lower() else NORMAL_DELAY
@@ -384,10 +427,13 @@ class _Statements:
         return sqlsvc.StatementResponse(statement_id=sid, status=sqlsvc.StatementStatus(state=state),
                                         manifest=self._manifest(st), result=self._chunk(sid, 0))
 
-    def execute_statement(self, statement, warehouse_id, wait_timeout=None, parameters=None, **_):
+    def execute_statement(self, statement, warehouse_id, wait_timeout=None, parameters=None, variables=None, **_):
+        """`variables` is the session's. Without one they last for this statement only, as on a real warehouse."""
         params = {p.name: p.value for p in (parameters or [])}
+        low = " ".join(statement.split()).lower()
         try:
-            cols, rows, error = (*result_for(statement, params), None)
+            hit = _variables(low, variables if variables is not None else {})
+            cols, rows, error = (*(hit or result_for(statement, params)), None)
         except DemoError as e:
             cols, rows, error = [], [], str(e)
         sid = f"demo-stmt-{len(self.stmts) + 1}"
@@ -438,6 +484,9 @@ class _Tables:
     def list(self, catalog_name, schema_name):
         return [_table_info(f) for f in sorted(TABLES) if f.startswith(f"{catalog_name}.{schema_name}.")]
 
+    def list_summaries(self, catalog_name, max_results=None):
+        return [uc.TableSummary(full_name=f, table_type=_table_info(f).table_type) for f in sorted(TABLES) if f.startswith(f"{catalog_name}.")]
+
     def get(self, full_name):
         return _table_info(full_name)
 
@@ -446,6 +495,9 @@ class _Warehouses:
     def list(self):
         return [sqlsvc.EndpointInfo(id=i, name=n, state=s) for i, n, s in WAREHOUSES]
 
+    def get(self, id):
+        return next(w for w in self.list() if w.id == id)
+
 
 class _CurrentUser:
     def me(self):
@@ -453,8 +505,30 @@ class _CurrentUser:
 
 
 class _ApiClient:
+    def __init__(self, statements):
+        self.statements = statements
+
+    def _sql(self, method, path, body):
+        """The SQL session endpoints (see sqlsession.py), and a statement sent to one."""
+        sessions = self.statements.sessions
+        if method == "POST" and path.startswith(sqlsession.SESSIONS):
+            sid = str(uuid.uuid4())
+            sessions[sid] = {}
+            return {"session_id": sid}
+        sid = body["session_id"] if method == "POST" else path.rsplit("/", 1)[1]
+        if sid not in sessions:
+            raise NotFound(f"Session does not exist: {sid}")
+        if method == "DELETE":
+            del sessions[sid]
+            return {}
+        params = [sqlsvc.StatementParameterListItem.from_dict(p) for p in body.get("parameters", [])]
+        return self.statements.execute_statement(body["statement"], body["warehouse_id"], body.get("wait_timeout"),
+                                                 params, variables=sessions[sid]).as_dict()
+
     def do(self, method, path, body=None, **_):
-        """Only the table-lineage endpoint exists (the lake's items come from demo_lake.lineage_items)."""
+        """The SQL session endpoints and table lineage (the lake's items come from demo_lake.lineage_items)."""
+        if path.startswith("/api/2.0/sql/"):
+            return self._sql(method, path, body)
         name = (body or {}).get("table_name")
         ups, downs = [], []
         for up, down, job in LINEAGE:
@@ -480,8 +554,8 @@ class FakeWorkspaceClient:
         self.schemas = _Schemas()
         self.tables = _Tables()
         self.functions = _Functions()
-        self.api_client = _ApiClient()
         self.statement_execution = _Statements()
+        self.api_client = _ApiClient(self.statement_execution)
 
     def get_workspace_id(self):
         return 1111111111

@@ -6,10 +6,11 @@ import { create } from 'zustand'
 import * as api from '../api/client'
 import type { CanvasWindow } from '../api/types'
 import { queryWindowMap, useCanvasStore } from '../store/canvasStore'
-import { planRun } from './editor/statements'
+import { planRun, splitStatements } from './editor/statements'
+import { needsSession } from './sessionSql'
 import { IDLE_RUN, runningIds, submitStatement, useRunStore, type WindowRun } from './runState'
 
-/** At most this many windows run on the warehouse at once. */
+/** At most this many windows run on the warehouse at once (one, when a window sets session state: see RunPlan.serial). */
 export const MAX_PARALLEL = 4
 
 const REF_PATTERN = /\{\{([^{}]*)\}\}/g
@@ -19,6 +20,11 @@ export interface RunPlan {
   order: string[]
   /** For each id in `order`, the ids it waits for (windows it references that are also in the plan). */
   waitsFor: Record<string, string[]>
+  /**
+   * True when a window has a statement that sets something for later ones (DECLARE, USE, a temporary view). Another
+   * window may depend on it without saying so, so the windows then run one at a time, in `order`.
+   */
+  serial: boolean
   /** Query windows left out: empty SQL, or part of a reference cycle (or waiting on one). */
   skipped: { id: string; title: string; reason: 'empty' | 'cycle' }[]
 }
@@ -60,7 +66,8 @@ export function planWindowRuns(windows: CanvasWindow[]): RunPlan {
   for (const w of runnable) if (!done.has(w.id)) skipped.push({ id: w.id, title: w.title, reason: 'cycle' })
   const waitsFor: Record<string, string[]> = {}
   for (const id of order) waitsFor[id] = [...(needs.get(id) ?? [])]
-  return { order, waitsFor, skipped }
+  const serial = runnable.some((w) => done.has(w.id) && splitStatements(w.sql ?? '').some((s) => needsSession(s.text)))
+  return { order, waitsFor, serial, skipped }
 }
 
 /** True once a run has nothing left to start or wait for: every statement it started has a final state. */
@@ -154,7 +161,7 @@ function step(batch: Batch): void {
   }
   let running = [...batch.started.keys()].filter((id) => !batch.done.has(id)).length
   for (const id of batch.plan.order) {
-    if (running >= MAX_PARALLEL) break
+    if (running >= (batch.plan.serial ? 1 : MAX_PARALLEL)) break
     if (batch.started.has(id) || batch.done.has(id)) continue
     if (!batch.plan.waitsFor[id].every((d) => batch.done.has(d))) continue
     startWindow(batch, id)

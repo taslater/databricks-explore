@@ -1022,6 +1022,33 @@ table.cols td {
   color: var(--danger);
 }
 
+/* Search: the button that asks the warehouse, the result sections, and where each hit lives. */
+.pick-more {
+  width: 100%;
+  margin: var(--space-1) 0;
+}
+
+.pick-section h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.pick-item .where,
+.pick-item .why {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.pick-item .where {
+  margin-top: -2px;
+  color: var(--muted);
+}
+
+.pick-item .has-chev {
+  padding-left: calc(18px + var(--space-1));
+}
+
 .crumbs {
   font-size: var(--fs-sm);
   margin-bottom: var(--space-1);

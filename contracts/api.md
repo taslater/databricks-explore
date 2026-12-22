@@ -107,22 +107,27 @@ Response: `{"fetched_at": str, "data": [{"name": str, "full_name": "cat.sch.name
 
 Response: `{"fetched_at": str, "data": [{"name": str, "full_name": "cat.sch.name", "type": "FUNCTION", "comment": str|null}]}`, sorted by `name`. Same shape as `/api/objects`, so the picker lists both together and tells them apart by `type`.
 
+### `GET /api/names`
+
+*Needs connection.* *Cached* as `names.json`. Supports `?refresh=1`. The name index behind the picker's Search, which matches it in the browser.
+
+Response: `{"fetched_at": str, "data": {"catalogs": [str], "schemas": ["cat.sch"], "objects": [["cat.sch.name", type|null]], "all_functions": bool, "errors": [{"catalog": str, "error": str}]}}`, sorted. `__`-prefixed names are excluded.
+
+- Names come from `catalogs.list`, `schemas.list` and `tables.list_summaries` (one paged read per catalog, 8 catalogs at a time). No warehouse. The table list covers what the user can `SELECT`.
+- REST lists functions one schema at a time, so they are read with one query on `system.information_schema.routines`, only when the selected warehouse is already running. Otherwise `all_functions` is false and only the functions of schemas opened before are included; they are added on the next call once a warehouse is running.
+- Schemas listed and tables opened after the index was read replace or add to its entries. A catalog that cannot be read is named in `errors`, with status 200.
+
 ### `GET /api/search?q=<text>`
 
-*Needs connection.* Case-insensitive substring match on the table name. No cache. Returns at most 300 results.
+*Needs connection.* Tables, views and functions from the name index whose name or path contains the text. Takes `catalog.schema.name` paths and `*`/`?` globs. No warehouse.
 
-- If a warehouse is selected, queries `system.information_schema.tables` and `system.information_schema.routines` in one statement (excluding `__`-prefixed names) and returns `"source": "information_schema"`. Functions come back with `"type": "FUNCTION"`.
-- Otherwise searches everything in the local cache, across all catalogs: every `objects.json` and `functions.json` (schemas browsed before) and every fetched `obj/*.json` (tables opened before). The term matches the table name or the full `catalog.schema.table` name; name matches come first. It returns `"source": "tables already browsed (pick a SQL warehouse to search everything, or type the full name)"`. A table that was never browsed is not found this way; `GET /api/object?name=<catalog.schema.table>` (one `tables.get`, then cached) reads it by its full name.
+Response: `{"source": "all names", "total": int, "data": [{"full_name": "main.sales.orders", "name": "orders", "type": "MANAGED"|null}]}`. Best match first: the exact name, then names that start with the text, then a `_` part that does, then the rest, then matches in the path only. `data` holds at most 300; `total` counts them all.
 
-Response:
+### `GET /api/search/details?q=<text>[&regex=1]`
 
-```json
-{"source": "information_schema",
- "data": [{"full_name": "main.sales.orders", "name": "orders", "type": "MANAGED"}]}
+*Needs connection and a warehouse.* One query on `system.information_schema` (`columns`, `tables`, `routines`) for columns whose name or comment matches and tables, views and functions whose comment does. The page sends it only when the user presses **Search columns and comments**. Not cached on the server.
 
-```
-
-`type` may be `null` on the cached path. Results are sorted by `(name, full_name)`. No `fetched_at`.
+Response: `{"data": [{"table": "cat.sch.name", "type": str|null, "column": str|null, "data_type": str|null, "comment": str|null}], "truncated": bool}`. `column` is null for a comment on the object itself; `type` is null on column rows. Column names first, then comments, at most 500. Text takes the same paths and globs as `/api/search`, ignoring case; with `regex=1` it is a regular expression (Databricks `RLIKE`).
 
 ### `GET /api/object?name=<cat.sch.obj>`
 
@@ -210,7 +215,7 @@ Moves the file to `data/diagrams/.trash/<stem>.<time>.r<revision>.json` (a copy 
 ## 2. Notes on existing behavior the frontend must know
 
 - Search results and object lists are cached on disk, so `refresh=1` is the only way to see newer metadata.
-- `/api/search` mixes two sources. Check `source` before assuming completeness.
+- `/api/names` and `/api/search` cover the whole metastore as of `fetched_at`. Check `errors` and `all_functions` before assuming completeness.
 - `/api/object` and `/api/relations` return raw Databricks objects. Only the fields listed above are guaranteed.
 
 ---
@@ -232,6 +237,7 @@ Moves the file to `data/diagrams/.trash/<stem>.<time>.r<revision>.json` (a copy 
 - `sql` (string, required). May contain `:name` parameters and `{{title}}` references.
 - `params` (object, optional, default `{}`). Each value is sent as a named string parameter, the same way `dbx.sql()` sends `str(v)` today. Keys are parameter names without the colon.
 - `max_rows` (integer, optional, default `5000`, must be at least 1). Upper bound: none set.
+- `session_id` (string, optional, `POST /api/query/async` only). Runs the statement in that SQL session (see `POST /api/sql-session`).
 - `windows` (object, optional). Maps window title to that window's SQL. Each `{{title}}` in `sql` becomes a CTE built from that SQL, recursively, with repeated references deduplicated. An unknown title, or a cycle, returns a 500 error whose message names the cycle. If `windows` is omitted, `{{...}}` is not expanded and Databricks reports the SQL error.
 
 **Result shape** (returned by `POST /api/query`, and by `GET /api/query/<id>` once finished):
@@ -281,6 +287,16 @@ Response: 200, Result shape. Errors: 500 `{"error": ...}`, including Databricks 
 Submits the statement without waiting (Databricks `wait_timeout` of `0s`) and returns immediately.
 
 Response: `{"statement_id": "<id>", "sql_hash": "<hash>"}`. `sql_hash` is the hash of the SQL that was submitted, after `{{title}}` expansion (see "Saved results" under the canvas format), which the page stores with the window's result. A SQL error may not show until the first `GET`, where it appears as `state: "FAILED"`.
+
+With a `session_id` whose session has ended (idle for eight hours, or closed), the answer is **409** `{"error": ...}` and the statement did not run.
+
+### `POST /api/sql-session`
+
+*Needs connection and a selected warehouse.* Body: `{}`. Opens a SQL session on the selected warehouse and returns `{"session_id": "<id>"}`. Statements sent with that id share variables, temporary views, tables and functions, `USE` and `SET`; a statement sent without one gets a session of its own. The server keeps no table of sessions. The page holds one id per profile, warehouse and canvas in localStorage (`explorer-sql-sessions`), and asks for one only when a statement needs it. The Databricks endpoint behind this (`/api/2.0/sql/sessions`) is not in the public REST reference; `sqlsession.py` is the only file that uses it.
+
+### `DELETE /api/sql-session/<id>`
+
+Ends the session, with everything temporary in it. Response: `{"closed": "<id>"}`, also when it had already ended.
 
 ### `POST /api/query/tables`
 

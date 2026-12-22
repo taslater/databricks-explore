@@ -60,7 +60,32 @@ export interface ObjectSummary {
   comment: string | null
 }
 
-export type SearchSource = string // "information_schema" or a "cached schemas only ..." message
+/** Every name in the metastore, for the picker's Search. Objects are [full name, type]. */
+export interface NameIndex {
+  catalogs: string[]
+  /** `catalog.schema` */
+  schemas: string[]
+  objects: [string, string | null][]
+  /** False when only the functions of schemas opened before are known (no running warehouse yet). */
+  all_functions: boolean
+  errors: { catalog: string; error: string }[]
+}
+
+/** A column whose name or comment matched, or (column null) a table, view or function whose comment did. */
+export interface DetailHit {
+  table: string
+  type: string | null
+  column: string | null
+  data_type: string | null
+  comment: string | null
+}
+
+export interface DetailsResponse {
+  data: DetailHit[]
+  truncated: boolean
+}
+
+export type SearchSource = string // "all names"
 
 export interface SearchResult {
   full_name: string
@@ -70,6 +95,8 @@ export interface SearchResult {
 
 export interface SearchResponse {
   source: SearchSource
+  /** How many matched; `data` holds the best 300. */
+  total: number
   data: SearchResult[]
 }
 
@@ -479,6 +506,8 @@ export interface QueryBody {
   params?: Record<string, string | number | boolean>
   max_rows?: number
   windows?: Record<string, string>
+  /** Run in this SQL session (POST /api/sql-session). 409 when it has ended. */
+  session_id?: string
 }
 
 export interface QueryColumn {

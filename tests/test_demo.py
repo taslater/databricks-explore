@@ -102,9 +102,9 @@ def test_async_query_succeeds_with_chunked_rows(client):
     assert st["state"] == "SUCCEEDED" and st["row_count"] == 3000
 
 
-def test_search_uses_the_fake_information_schema(client):
+def test_search_covers_every_demo_catalog(client):
     hits = client.get("/api/search?q=order").json["data"]
-    assert {h["full_name"] for h in hits} == {"demo.sales.orders", "demo.sales.order_items"}
+    assert {"demo.sales.orders", "demo.sales.order_items", "demo_lake.gold.fact_order_lines"} <= {h["full_name"] for h in hits}
 
 
 def test_functions_are_listed_per_schema_and_found_by_search(client):

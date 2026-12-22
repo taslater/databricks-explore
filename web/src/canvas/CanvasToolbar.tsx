@@ -4,6 +4,7 @@ import { useCanvases } from '../api/hooks'
 import { useCanvasStore } from '../store/canvasStore'
 import { useUiStore } from '../store/uiStore'
 import { runAllWindows, stopRunAll, useBatchStore } from './runAll'
+import { resetSession, useHasSession, useSessionStore } from './sessionStore'
 import { useSketchStore } from '../sketch/sketchStore'
 import { useCanvasPersistence } from './persistence/useCanvasPersistence'
 import { usePersistStore, type PersistPhase } from './persistence/persistStore'
@@ -51,6 +52,8 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
   const queryCount = useCanvasStore((s) => s.windows.filter((w) => w.type === 'query').length)
   const connected = useUiStore((s) => s.connectedProfile !== null)
   const batch = useBatchStore()
+  const hasSession = useHasSession()
+  const sessionWarning = useSessionStore((s) => s.warning)
   const sketchCount = useSketchStore((s) => s.nodes.length)
   const phase = usePersistStore((s) => s.phase)
   const message = usePersistStore((s) => s.message)
@@ -144,7 +147,7 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
             disabled={batch.active || queryCount === 0 || !connected}
             title={
               connected
-                ? 'Run every query window. A window that references another through {{title}} runs after it.'
+                ? 'Run every query window. A window that references another through {{title}} runs after it. One at a time when a window sets a variable, a temporary view or the current schema.'
                 : 'Connect to a profile to run queries.'
             }
           >
@@ -163,6 +166,20 @@ export function CanvasToolbar({ onAddQuery, onAddNote, showMinimap, onToggleMini
           {!batch.active && batch.summary && (
             <span className="hint canvas-message" role="status" title={batch.summary}>
               {batch.summary}
+            </span>
+          )}
+          {hasSession && (
+            <button
+              onClick={resetSession}
+              disabled={batch.active}
+              title="The windows of this canvas share a SQL session: variables, temporary views and tables, USE and SET. Reset ends it and drops them."
+            >
+              Reset session
+            </button>
+          )}
+          {sessionWarning !== null && (
+            <span className="error canvas-message" role="alert" title={sessionWarning}>
+              {sessionWarning}
             </span>
           )}
         </div>

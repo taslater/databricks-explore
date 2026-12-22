@@ -99,12 +99,36 @@ export function useFunctions(catalog: string | null, schema: string | null) {
   })
 }
 
-export function useSearch(q: string) {
+/** The index of all names, read when Search first opens. Asked again when a warehouse is picked, which can add the functions. */
+export function useNames(enabled = true) {
   const profile = useConnectedProfile()
   const warehouseId = useUiStore((s) => s.warehouseId)
+  return useQuery({
+    queryKey: ['names', profile, warehouseId],
+    queryFn: () => api.getNames(),
+    enabled: enabled && profile !== null,
+    placeholderData: (prev, q) => (q?.queryKey[1] === profile ? prev : undefined),
+  })
+}
+
+/** Searches column names and comments on the warehouse. `asked` is null until the user presses the button. */
+export function useSearchDetails(asked: { text: string; regex: boolean } | null) {
+  const profile = useConnectedProfile()
+  const warehouseId = useUiStore((s) => s.warehouseId)
+  return useQuery({
+    queryKey: ['searchDetails', profile, warehouseId, asked?.text, asked?.regex],
+    queryFn: () => api.searchDetails(asked!.text, asked!.regex),
+    enabled: profile !== null && warehouseId !== null && asked !== null,
+    staleTime: Infinity, // only the button or a refresh asks the warehouse again
+    retry: false,
+  })
+}
+
+export function useSearch(q: string) {
+  const profile = useConnectedProfile()
   const term = q.trim()
   return useQuery({
-    queryKey: ['search', profile, warehouseId, term], // with a warehouse the search covers everything, without it the cache
+    queryKey: ['search', profile, term],
     queryFn: () => api.search(term),
     enabled: profile !== null && term.length > 0,
   })

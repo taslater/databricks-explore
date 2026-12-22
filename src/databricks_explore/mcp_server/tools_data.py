@@ -7,6 +7,7 @@ from .. import concepts
 from .. import dbx
 from .. import lineage as lineage_walk
 from .. import mining
+from .. import nameindex
 from .. import ontology
 from .. import relationships
 from .. import transforms
@@ -90,18 +91,19 @@ def status(ctx, args):
 
 # ---------------------------------------------------------------- catalog
 
-@tool("search_tables", "Find tables by name. scope auto uses the SQL warehouse if the app has one selected (information_schema), otherwise the local cache; cache never uses the warehouse.",
+@tool("search_tables", "Find tables by name. Best match first. scope auto searches every name in the metastore (read once, then cached; no warehouse); cache searches only what was browsed and never calls the workspace.",
       obj({"q": {"type": "string", "minLength": 1, "description": "part of a table name or of catalog.schema.table"},
            "scope": {"type": "string", "enum": ["auto", "cache"]}, "limit": integer(1, 300)}, ("q",)))
 def search_tables(ctx, args):
     e = ctx.need_explorer()
     q, limit = args["q"], args.get("limit", 25)
-    res = e.search(q) if args.get("scope", "auto") == "auto" and e.warehouse_id else dbx.cached_search(e, q)
+    res = nameindex.find(e, q) if args.get("scope", "auto") == "auto" else dbx.cached_search(e, q)
     rows = res["data"]
-    head = f"{len(rows)} match(es) for {q!r} ({res['source']})"
+    total = res.get("total", len(rows))
+    head = f"{total} match(es) for {q!r} ({res['source']})"
     lines = [f"{r['full_name']}  {r.get('type') or ''}".rstrip() for r in rows[:limit]]
-    if len(rows) > limit:
-        lines.append(f"... {len(rows) - limit} more; narrow the search or raise limit")
+    if total > limit:
+        lines.append(f"... {total - limit} more; narrow the search or raise limit")
     return text("\n".join([head, *lines]))
 
 

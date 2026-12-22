@@ -121,6 +121,19 @@ describe('runAllWindows', () => {
     expect(Object.keys(useRunStore.getState().runs)).toHaveLength(MAX_PARALLEL + 1)
   })
 
+  it('runs one window at a time, in order, when a window sets session state', async () => {
+    useCanvasStore.setState({ windows: [q('set', 'set', 'SELECT 1; USE CATALOG c'), q('a', 'a', 'SELECT 1'), q('b', 'b', 'SELECT 2')] })
+    expect(planWindowRuns(useCanvasStore.getState().windows).serial).toBe(true)
+    runAllWindows()
+    expect(Object.keys(useRunStore.getState().runs)).toEqual(['set'])
+    await flush()
+    finish('set')
+    expect(Object.keys(useRunStore.getState().runs)).toEqual(['set', 'a'])
+    await flush()
+    finish('a')
+    expect(Object.keys(useRunStore.getState().runs)).toEqual(['set', 'a', 'b'])
+  })
+
   it('runs every statement of a window with several, in its own component, and finishes when the script does', async () => {
     useCanvasStore.setState({ windows: [q('a', 'a', 'SELECT 1; SELECT 2')] })
     runAllWindows()

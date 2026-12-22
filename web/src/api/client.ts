@@ -7,6 +7,7 @@ import type {
   Catalog,
   CanvasDoc,
   ConnectResponse,
+  DetailsResponse,
   DiagramBody,
   DiagramFile,
   EdgeDetailsResponse,
@@ -16,6 +17,7 @@ import type {
   JoinsResponse,
   MiningPlan,
   MiningStatus,
+  NameIndex,
   ObjectSummary,
   ProfilesResponse,
   QueryBody,
@@ -135,6 +137,12 @@ export const getObjects = (catalog: string, schema: string, refresh = false) =>
 export const getFunctions = (catalog: string, schema: string, refresh = false) =>
   get<Cached<ObjectSummary[]>>(`/api/functions${qs({ catalog, schema, refresh })}`)
 
+/** The index of all names. Reads the workspace on first use or with refresh, never a warehouse for table names. */
+export const getNames = (refresh = false) => get<Cached<NameIndex>>(`/api/names${qs({ refresh })}`)
+
+/** Column names and comments. One query on the selected warehouse. */
+export const searchDetails = (q: string, regex: boolean) => get<DetailsResponse>(`/api/search/details${qs({ q, regex })}`)
+
 export const search = (q: string) => get<SearchResponse>(`/api/search${qs({ q })}`)
 
 export const getObject = (name: string, refresh = false) =>
@@ -167,6 +175,11 @@ export const sqlSteps = (body: { sql: string; windows?: Record<string, string> }
 
 export const submitQueryAsync = (body: QueryBody) =>
   post<AsyncSubmitResponse>('/api/query/async', body)
+
+/** Opens a SQL session on the selected warehouse. Statements sent with its id share variables, temporary objects, USE and SET. */
+export const openSqlSession = () => post<{ session_id: string }>('/api/sql-session', {})
+
+export const closeSqlSession = (id: string) => del<{ closed: string }>(`/api/sql-session/${enc(id)}`)
 
 /** Hash of each statement after {{title}} expansion. `null` for one that cannot be expanded. */
 export const queryHashes = (body: { statements: string[]; windows?: Record<string, string> }) =>

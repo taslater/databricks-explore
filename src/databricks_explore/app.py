@@ -19,11 +19,13 @@ from . import graphs
 from . import layout
 from . import mcp_server
 from . import mining
+from . import nameindex
 from . import nodefacts
 from . import nodemeta
 from . import ontology
 from . import relationships
 from . import relprofile
+from . import sqlsession
 from . import sqlsteps
 from . import sqltools
 from . import starexpand
@@ -166,10 +168,19 @@ def functions():
 
 @app.get("/api/search")
 def search():
-    e = ex()
-    if e.warehouse_id:
-        return jsonify(e.search(request.args["q"]))
-    return jsonify(dbx.cached_search(e, request.args["q"]))  # every cached table, in every catalog
+    return jsonify(nameindex.find(ex(), request.args["q"]))
+
+
+@app.get("/api/names")
+def all_names():
+    """The name index the picker's Search matches in the browser."""
+    return jsonify(nameindex.names(ex(), refresh()))
+
+
+@app.get("/api/search/details")
+def search_details():
+    """Column names and comments: one warehouse query, sent only when the user asks."""
+    return jsonify(nameindex.search_details(ex(), request.args["q"], request.args.get("regex") == "1"))
 
 
 @app.get("/api/object")
@@ -862,8 +873,25 @@ def sql_steps():
 def query_async():
     body = request.json
     sql = _query_sql(body)
-    return jsonify({"statement_id": ex().query_async(sql, body.get("params"), body.get("max_rows", 5000)),
-                    "sql_hash": sqltools.sql_hash(sql)})
+    sid = ex().query_async(sql, body.get("params"), body.get("max_rows", 5000), session_id=body.get("session_id"))
+    return jsonify({"statement_id": sid, "sql_hash": sqltools.sql_hash(sql)})
+
+
+@app.errorhandler(sqlsession.SessionLost)
+def session_lost(e):
+    return jsonify({"error": str(e)}), 409
+
+
+@app.post("/api/sql-session")
+def sql_session_open():
+    """Opens a SQL session on the selected warehouse. The page sends its id with every later statement of the canvas."""
+    return jsonify({"session_id": ex().session_open()})
+
+
+@app.delete("/api/sql-session/<session_id>")
+def sql_session_close(session_id):
+    ex().session_close(session_id)
+    return jsonify({"closed": session_id})
 
 
 @app.post("/api/query/hashes")
