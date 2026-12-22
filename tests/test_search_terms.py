@@ -1,4 +1,4 @@
-"""Search terms: dotted paths, globs, escaped LIKE patterns, the warehouse query and the cache search."""
+"""Search terms: dotted paths, globs, escaped LIKE patterns and the cache search."""
 import json
 from types import SimpleNamespace
 
@@ -57,44 +57,6 @@ def test_plain_text_is_simple_and_globs_and_paths_are_not():
     assert not parse_term("cust*").simple and not parse_term("a.b").simple
 
 
-class FakeWarehouse(dbx.Explorer):
-    """An Explorer whose SQL is recorded instead of sent."""
-
-    def __init__(self, rows=()):
-        self.warehouse_id = "wh"
-        self.calls = []
-        self.rows = list(rows)
-
-    def sql(self, statement, **params):
-        self.calls.append((" ".join(statement.split()), params))
-        return self.rows
-
-
-def test_the_warehouse_query_filters_each_part_and_keeps_the_underscore_filter():
-    ex = FakeWarehouse([{"table_catalog": "dev", "table_schema": "hr", "table_name": "emp_x", "table_type": "MANAGED"}])
-    got = ex.search("dev.hr.emp_x")
-    statement, params = ex.calls[0]
-    assert params == {"cat": "dev", "sch": "hr", "q": "%emp!_x%"}
-    assert "left(table_name, 2) <> '__'" in statement
-    assert "WHERE NOT startswith" not in statement
-    for col in ("table_catalog", "table_schema", "table_name"):
-        assert f"lower({col}) LIKE" in statement
-    assert "ESCAPE '!'" in statement
-    assert got["data"][0]["full_name"] == "dev.hr.emp_x"
-
-
-def test_the_warehouse_search_also_reads_routines_with_the_same_filters():
-    ex = FakeWarehouse([{"table_catalog": "dev", "table_schema": "hr", "table_name": "full_name", "table_type": "FUNCTION"}])
-    got = ex.search("dev.hr.full")
-    statement, params = ex.calls[0]
-    assert "UNION ALL" in statement and "system.information_schema.routines" in statement
-    assert "left(routine_name, 2) <> '__'" in statement
-    for col in ("routine_catalog", "routine_schema", "routine_name"):
-        assert f"lower({col}) LIKE" in statement
-    assert params == {"cat": "dev", "sch": "hr", "q": "%full%"}  # one parameter set serves both halves
-    assert got["data"] == [{"full_name": "dev.hr.full_name", "name": "full_name", "type": "FUNCTION"}]
-
-
 def test_the_cache_search_finds_cached_functions(tmp_path):
     p = tmp_path / "dev" / "hr" / "functions.json"
     p.parent.mkdir(parents=True)
@@ -103,15 +65,6 @@ def test_the_cache_search_finds_cached_functions(tmp_path):
     ex = SimpleNamespace(root=tmp_path, warehouse_id=None, profile="dev")
     assert dbx.cached_search(ex, "full_n")["data"] == [{"full_name": "dev.hr.full_name", "name": "full_name", "type": "FUNCTION"}]
     assert [h["full_name"] for h in dbx.cached_search(ex, "dev.hr.f*")["data"]] == ["dev.hr.full_name"]
-
-
-def test_a_plain_term_sends_only_the_name_and_a_glob_sends_a_whole_name_pattern():
-    ex = FakeWarehouse()
-    ex.search("orders")
-    ex.search("ord*")
-    assert ex.calls[0][1] == {"q": "%orders%"}
-    assert ex.calls[1][1] == {"q": "ord%"}
-    assert "lower(table_catalog)" not in ex.calls[0][0]
 
 
 def test_the_cache_search_honors_paths_and_globs(tmp_path):

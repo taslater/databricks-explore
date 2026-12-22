@@ -107,22 +107,27 @@ Response: `{"fetched_at": str, "data": [{"name": str, "full_name": "cat.sch.name
 
 Response: `{"fetched_at": str, "data": [{"name": str, "full_name": "cat.sch.name", "type": "FUNCTION", "comment": str|null}]}`, sorted by `name`. Same shape as `/api/objects`, so the picker lists both together and tells them apart by `type`.
 
+### `GET /api/names`
+
+*Needs connection.* *Cached* as `names.json`. Supports `?refresh=1`. The name index behind the picker's Search, which matches it in the browser.
+
+Response: `{"fetched_at": str, "data": {"catalogs": [str], "schemas": ["cat.sch"], "objects": [["cat.sch.name", type|null]], "all_functions": bool, "errors": [{"catalog": str, "error": str}]}}`, sorted. `__`-prefixed names are excluded.
+
+- Names come from `catalogs.list`, `schemas.list` and `tables.list_summaries` (one paged read per catalog, 8 catalogs at a time). No warehouse. The table list covers what the user can `SELECT`.
+- REST lists functions one schema at a time, so they are read with one query on `system.information_schema.routines`, only when the selected warehouse is already running. Otherwise `all_functions` is false and only the functions of schemas opened before are included; they are added on the next call once a warehouse is running.
+- Schemas listed and tables opened after the index was read replace or add to its entries. A catalog that cannot be read is named in `errors`, with status 200.
+
 ### `GET /api/search?q=<text>`
 
-*Needs connection.* Case-insensitive substring match on the table name. No cache. Returns at most 300 results.
+*Needs connection.* Tables, views and functions from the name index whose name or path contains the text. Takes `catalog.schema.name` paths and `*`/`?` globs. No warehouse.
 
-- If a warehouse is selected, queries `system.information_schema.tables` and `system.information_schema.routines` in one statement (excluding `__`-prefixed names) and returns `"source": "information_schema"`. Functions come back with `"type": "FUNCTION"`.
-- Otherwise searches everything in the local cache, across all catalogs: every `objects.json` and `functions.json` (schemas browsed before) and every fetched `obj/*.json` (tables opened before). The term matches the table name or the full `catalog.schema.table` name; name matches come first. It returns `"source": "tables already browsed (pick a SQL warehouse to search everything, or type the full name)"`. A table that was never browsed is not found this way; `GET /api/object?name=<catalog.schema.table>` (one `tables.get`, then cached) reads it by its full name.
+Response: `{"source": "all names", "total": int, "data": [{"full_name": "main.sales.orders", "name": "orders", "type": "MANAGED"|null}]}`. Best match first: the exact name, then names that start with the text, then a `_` part that does, then the rest, then matches in the path only. `data` holds at most 300; `total` counts them all.
 
-Response:
+### `GET /api/search/details?q=<text>[&regex=1]`
 
-```json
-{"source": "information_schema",
- "data": [{"full_name": "main.sales.orders", "name": "orders", "type": "MANAGED"}]}
+*Needs connection and a warehouse.* One query on `system.information_schema` (`columns`, `tables`, `routines`) for columns whose name or comment matches and tables, views and functions whose comment does. The page sends it only when the user presses **Search columns and comments**. Not cached on the server.
 
-```
-
-`type` may be `null` on the cached path. Results are sorted by `(name, full_name)`. No `fetched_at`.
+Response: `{"data": [{"table": "cat.sch.name", "type": str|null, "column": str|null, "data_type": str|null, "comment": str|null}], "truncated": bool}`. `column` is null for a comment on the object itself; `type` is null on column rows. Column names first, then comments, at most 500. Text takes the same paths and globs as `/api/search`, ignoring case; with `regex=1` it is a regular expression (Databricks `RLIKE`).
 
 ### `GET /api/object?name=<cat.sch.obj>`
 
@@ -210,7 +215,7 @@ Moves the file to `data/diagrams/.trash/<stem>.<time>.r<revision>.json` (a copy 
 ## 2. Notes on existing behavior the frontend must know
 
 - Search results and object lists are cached on disk, so `refresh=1` is the only way to see newer metadata.
-- `/api/search` mixes two sources. Check `source` before assuming completeness.
+- `/api/names` and `/api/search` cover the whole metastore as of `fetched_at`. Check `errors` and `all_functions` before assuming completeness.
 - `/api/object` and `/api/relations` return raw Databricks objects. Only the fields listed above are guaranteed.
 
 ---

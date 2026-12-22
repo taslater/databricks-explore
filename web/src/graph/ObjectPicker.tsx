@@ -1,25 +1,25 @@
 // Object picker: Drill-down, Tree, and Search. Port of the three legacy modes in static/app.js.
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as api from '../api/client'
 import { invalidateObjects } from '../api/catalogFreshness'
-import { useCatalogs, useFunctions, useObjects, useSchemas, useSearch } from '../api/hooks'
+import { useCatalogs, useFunctions, useObjects, useSchemas } from '../api/hooks'
 import type { ObjectSummary } from '../api/types'
-import { openSqlInCanvas } from '../ask/canvasAction'
-import { describeFunctionSql } from '../shared/scriptAs'
 import { useUiStore, type PickMode } from '../store/uiStore'
 import { messageOf } from './actions'
 import { shortStamp, shortType } from './format'
 import { useGraphStore } from './graphStore'
 import { tableDragProps } from '../shared/tableDrag'
 import { countText, isFunction, passesTypes, presentGroups, type TypeGroup } from './objectTypes'
-import { Highlighted, PickerFilter, TypeChips } from './PickerFilter'
+import { Highlighted, PickerFilter } from './PickerFilter'
 import { focusAtEnd, keepInputFocus } from './pickerFocus'
 import { compileFilter, matchName, rankItems, regexError, type Compiled, type Ranked } from './pickerMatch'
 import { completeLast, pathPrefix, resolvePath, splitPath } from './pickerPath'
 import { ObjectMenuHost, useObjectContextMenu } from './objectMenu'
-import { ColumnList, ColumnsChevron, toggleColumns } from './PickColumns'
+import { ColumnList, ColumnsChevron } from './PickColumns'
 import { CatalogAge } from './CatalogAge'
+import { PickerTypes, useOpenHandler, type KeyNav, type OpenHandler } from './pickerShared'
+import { SearchBrowser } from './SearchBrowser'
 
 const MODES: { id: PickMode; label: string }[] = [
   { id: 'drill', label: 'Drill-down' },
@@ -27,33 +27,10 @@ const MODES: { id: PickMode; label: string }[] = [
   { id: 'search', label: 'Search' },
 ]
 
-/** Lets the filter input hand its key presses to the list that is showing. Returns true when it used the key. */
-type KeyNav = MutableRefObject<((e: KeyboardEvent<HTMLInputElement>) => boolean) | null>
-
-/**
- * A click on a table or view opens or closes its column list; adding to the graph is in the row's right-click menu, in the
- * Graph tab. A function has no columns or graph node, so a click puts DESCRIBE FUNCTION in a new query window (not run).
- */
-type OpenHandler = (fullName: string, type?: string | null) => void
-
-function useOpenHandler(): OpenHandler {
-  return useCallback((fullName: string, type?: string | null) => {
-    if (isFunction(type)) openSqlInCanvas(describeFunctionSql(fullName))
-    else toggleColumns(fullName)
-  }, [])
-}
-
-/** The type chips, bound to the remembered selection. */
-function PickerTypes({ present }: { present: ReadonlySet<TypeGroup> | null }) {
-  const selected = useUiStore((s) => s.pickTypes)
-  const setTypes = useUiStore((s) => s.setPickTypes)
-  return <TypeChips selected={selected} present={present} onChange={setTypes} />
-}
-
 const PLACEHOLDERS: Record<PickMode, string> = {
   drill: 'filter — type dev.schema. to drill',
   tree: 'filter — * ? globs, dev.schema.table',
-  search: 'search — dev.schema.name, cust*',
+  search: 'search all names — cust, sales.ord*',
 }
 
 /** Mode dropdown, refresh, filter, then the list for the chosen mode. The mode is remembered. */
@@ -64,9 +41,13 @@ export function ObjectPicker() {
   const drill = useUiStore((s) => s.drill)
   const regex = useUiStore((s) => s.pickRegex)
   const setRegex = useUiStore((s) => s.setPickRegex)
+  const warehouseId = useUiStore((s) => s.warehouseId)
+  const setDrill = useUiStore((s) => s.setDrill)
   const qc = useQueryClient()
   // In Drill-down the filter text is the path to where the list is, so it starts as the current position.
   const [filter, setFilter] = useState(() => (mode === 'drill' && !regex ? pathPrefix(drill) : ''))
+  /** What was last typed in Search, so a visit to Drill-down does not lose it. */
+  const searchText = useRef('')
   const navRef: KeyNav = useRef(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
@@ -103,12 +84,30 @@ export function ObjectPicker() {
         // Legacy tree refresh re-reads catalogs only. Schemas and objects load from the server cache.
         await qc.fetchQuery({ queryKey: ['catalogs', profile], queryFn: () => api.getCatalogs(true), ...opts })
       } else {
-        await qc.invalidateQueries({ queryKey: ['search'] })
+        await qc.fetchQuery({ queryKey: ['names', profile, warehouseId], queryFn: () => api.getNames(true), ...opts })
+        // The same read brought the catalog and schema lists up to date on the server.
+        for (const key of ['search', 'searchDetails', 'catalogs', 'schemas']) void qc.invalidateQueries({ queryKey: [key] })
       }
       invalidateObjects(qc, profile, scope)
     } catch (e) {
       setRefreshError(messageOf(e))
     }
+  }
+
+  /** Changes the mode, carrying over what was typed. Drill-down's text is its position, so there it is the path instead. */
+  function changeMode(next: PickMode) {
+    if (mode === 'search') searchText.current = filter
+    const typed = mode === 'drill' && !regex && splitPath(filter).last === '' ? '' : filter
+    setMode(next)
+    setFilter(next === 'drill' && !regex ? pathPrefix(drill) : next === 'search' ? typed || searchText.current : typed)
+  }
+
+  /** From a catalog or schema found in Search to its list in Drill-down. */
+  function drillTo(pos: { catalog: string; schema: string | null }) {
+    changeMode('drill')
+    setDrill(pos)
+    setFilter(regex ? '' : pathPrefix(pos))
+    setTimeout(() => focusAtEnd(inputRef.current), 0)
   }
 
   return (
@@ -117,11 +116,7 @@ export function ObjectPicker() {
       <div className="pickbar">
         <select
           value={mode}
-          onChange={(e) => {
-            const next = e.target.value as PickMode
-            setMode(next)
-            setFilter(next === 'drill' && !regex ? pathPrefix(drill) : '')
-          }}
+          onChange={(e) => changeMode(e.target.value as PickMode)}
           aria-label="Picker mode"
         >
           {MODES.map((m) => (
@@ -140,7 +135,7 @@ export function ObjectPicker() {
         value={filter}
         onChange={setFilter}
         onKeyDown={(e) => {
-          if (mode === 'drill' && navRef.current?.(e)) return
+          if (navRef.current?.(e)) return
           if (e.key === 'Escape' && filter) {
             e.preventDefault()
             setFilter('')
@@ -148,15 +143,11 @@ export function ObjectPicker() {
         }}
         placeholder={PLACEHOLDERS[mode]}
         regex={regex}
-        onToggleRegex={
-          mode === 'search'
-            ? undefined // the server does the matching in Search, and it knows globs but not regular expressions
-            : () => {
-                setRegex(!regex)
-                setFilter(!regex || mode !== 'drill' ? '' : pathPrefix(drill))
-              }
-        }
-        error={regex && mode !== 'search' ? regexError(filter) : null}
+        onToggleRegex={() => {
+          setRegex(!regex)
+          if (mode !== 'search') setFilter(!regex || mode !== 'drill' ? '' : pathPrefix(drill))
+        }}
+        error={regex ? regexError(filter) : null}
       />
       {refreshError && <div className="error">{refreshError}</div>}
       {!profile ? (
@@ -166,7 +157,7 @@ export function ObjectPicker() {
       ) : mode === 'tree' ? (
         <TreeBrowser filter={filter} regex={regex} />
       ) : (
-        <SearchBrowser filter={filter} />
+        <SearchBrowser filter={filter} regex={regex} navRef={navRef} inputRef={inputRef} onDrill={drillTo} />
       )}
     </div>
   )
@@ -595,62 +586,5 @@ function ObjectLeaf({
       </div>
       {!fn && <ColumnList fullName={item.full_name} />}
     </li>
-  )
-}
-
-// ---- Search ---------------------------------------------------------------
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return debounced
-}
-
-/** Server search after 3 characters, debounced 300 ms. The server source note says whether the search covers all catalogs. */
-function SearchBrowser({ filter }: { filter: string }) {
-  const open = useOpenHandler()
-  const menu = useObjectContextMenu()
-  const trimmed = filter.trim()
-  const enough = trimmed.length >= 3
-  const debounced = useDebounced(trimmed, 300)
-  const term = enough && debounced.length >= 3 ? debounced : ''
-  const search = useSearch(term)
-  const types = useUiStore((s) => s.pickTypes)
-
-  let status = 'type at least 3 characters'
-  let error: string | null = null
-  if (enough) {
-    if (search.isError) error = messageOf(search.error)
-    else if (!term || search.isPending) status = 'searching…'
-  }
-  const hits = enough && term && search.data ? search.data.data : []
-  const rows = hits.filter((o) => passesTypes(o.type, types))
-  if (enough && !error && term && search.data) status = `${countText(rows.length, hits.length)} hits · ${search.data.source}`
-
-  return (
-    <>
-      <div className={`pick-status${error ? ' error' : ''}`}>{error ?? status}</div>
-      <PickerTypes present={hits.length ? presentGroups(hits.map((o) => o.type)) : null} />
-      <ul className="pick-list">
-        {rows.map((o) => (
-          <li
-            key={o.full_name}
-            className="pick-item"
-            title={o.full_name}
-            onClick={() => open(o.full_name, o.type)}
-            {...(isFunction(o.type) ? {} : tableDragProps(o.full_name))}
-            {...menu(o.full_name, o.type)}
-          >
-            {!isFunction(o.type) && <ColumnsChevron fullName={o.full_name} />}
-            <span className="nm">{o.full_name}</span>
-            <span className="tag">{shortType(o.type)}</span>
-            {!isFunction(o.type) && <ColumnList fullName={o.full_name} />}
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }

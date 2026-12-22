@@ -62,10 +62,11 @@ Demo mode also has a second catalog, `demo_lake`: an invented lakehouse of about
 Demo mode also has an invented query history (a few hundred statements by six fake users, with the hard SQL cases), table lineage and column lineage, so mining joins works offline. `databricks-explore --demo --redacted` (or `EXPLORER_DEMO_REDACTED=1`) makes every statement read `<REDACTED>`, to try the blocked path. In an ordinary demo three rows are redacted and get skipped. Mining state is kept in `demo/relationships/` in the data folder; delete it to start over.
 
 ## Use
-- Top bar: pick a profile and **Connect** (browser login if needed). Pick a SQL warehouse to enable queries on the canvas and search across all catalogs.
+- Top bar: pick a profile and **Connect** (browser login if needed). Pick a SQL warehouse to enable queries on the canvas and searching columns and comments.
 - **Graph** tab
   - Picker modes (remembered): **Drill-down**, **Tree**, **Search**. The panel icon in its header hides the picker, and the one in the corner shows it again. Clicking a table, view or other object with columns opens or closes its column list (name and type; the comment is the tooltip); Enter or Space on the focused chevron does the same.
   - **Type chips** under the filter (Tables, Views, Mat. views, Metric views, Functions) narrow the list in all three modes, and the status line counts what is left (`12 of 80 objects`). Chips for types the list has none of are greyed. The choice is remembered. Functions are listed with the tables (a schema's functions, and function names in Search); clicking one puts `DESCRIBE FUNCTION EXTENDED` in a new query window without running it, and the right-click menu has that and Copy full name.
+  - **Search** matches the names of every catalog, schema, table, view and function as you type, best match first, with globs, `schema.name` paths and the `.*` regex switch. All names are read once, without a warehouse, and kept; ↻ reads them again. Tables you can see but not `SELECT` from may be missing. Function names need a running warehouse, or a schema you have opened. **Search columns and comments** runs one query on the SQL warehouse, only when you press it.
   - In Drill-down the box holds the path (`dev.hr.emp`). Clicking a catalog or schema writes its path and leaves the cursor in the box, so you can keep typing the next part without clicking back in.
   - Click node/edge for details; double-click node to expand; drag to arrange; **Reset layout** re-runs auto layout. **Remove from graph** (or Delete/Backspace) takes the selected tables off the graph with their edges; a neighbor's count, the picker or **Add to graph** brings one back. **Clear** empties the graph. The layout (ELK, loaded when the Graph opens) runs flow left to right and orders tables by where their column edges leave and arrive, so column edges cross as little as the row order allows; adding tables or changing a table's columns keeps the order of the ones already there, and Reset layout starts over.
   - Right-click an object in the picker, in the Graph tab, for **Open in graph** (starts a new graph) or **Add to graph** (next to what is there, so two similar views can sit side by side); you can also drag the row onto the graph. It comes with its connections, edges to tables already on screen are drawn, and the edge filters never hide it. Parts of the graph with nothing between them are laid out as separate bands, top to bottom.
@@ -195,7 +196,8 @@ The CI workflow (`ci.yml`) runs the Python tests on Linux, Windows and macOS, th
 | browse | `catalogs.list`, `schemas.list`, `tables.list` |
 | columns, PK/FK, view deps | `tables.get` |
 | lineage + producers + timestamps | `GET /api/2.0/lineage-tracking/table-lineage` |
-| search all (optional) | `system.information_schema.tables` via SQL warehouse |
+| search names | `catalogs.list`, `schemas.list`, `tables.list_summaries`; functions from `system.information_schema.routines` when a warehouse is running |
+| search columns and comments (optional) | `system.information_schema.columns`, `tables` and `routines` via SQL warehouse |
 | canvas queries | SQL Statement Execution API on the selected warehouse |
 
 ## Feedback files

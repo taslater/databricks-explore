@@ -71,7 +71,7 @@ export function Picker({ onCollapse }: PickerProps) {
             <select
               value={warehouseId ?? ''}
               disabled={warehouses.isPending || setWarehouse.isPending}
-              title="Optional. Search covers all catalogs only when a warehouse is set."
+              title="Optional. Needed to run queries, and to search columns and comments."
               onChange={(e) => {
                 const id = e.target.value || null
                 // Only once the server has it, so search and the certification refresh never ask before the warehouse is set.

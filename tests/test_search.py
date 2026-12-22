@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from databricks_explore import app as app_module
 from databricks_explore import dbx
 
 
@@ -55,25 +54,3 @@ def test_the_full_name_and_any_case_match(ex):
 def test_an_empty_term_matches_nothing_and_the_result_is_capped(ex):
     assert dbx.cached_search(ex, "  ")["data"] == []
     assert len(dbx.cached_search(ex, "o", limit=2)["data"]) == 2
-
-
-def test_the_route_searches_the_cache_without_a_warehouse_and_the_warehouse_otherwise(ex, monkeypatch):
-    monkeypatch.setitem(app_module.STATE, "ex", ex)
-    c = app_module.app.test_client()
-    got = c.get("/api/search?q=orders").json
-    assert "samples.tpch.orders" in names(got) and "tables already browsed" in got["source"]
-    ex.warehouse_id = "wh"
-    ex.search = lambda q: {"source": "information_schema", "data": [{"full_name": "x.y.z"}]}
-    assert c.get("/api/search?q=orders").json["source"] == "information_schema"
-
-
-def test_search_sql_avoids_startswith_on_information_schema():
-    """`NOT startswith(table_name, '__')` in a WHERE on system.information_schema.tables returns no rows
-    on a live warehouse (seen 2026-11-14), so the name search must filter internal tables another way."""
-    import inspect
-
-    from databricks_explore import dbx
-
-    src = inspect.getsource(dbx.Explorer.search)
-    assert "NOT startswith(" not in src.replace("not NOT startswith()", "")
-    assert "left(table_name, 2) <> '__'" in src

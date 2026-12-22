@@ -19,6 +19,7 @@ from . import graphs
 from . import layout
 from . import mcp_server
 from . import mining
+from . import nameindex
 from . import nodefacts
 from . import nodemeta
 from . import ontology
@@ -165,10 +166,19 @@ def functions():
 
 @app.get("/api/search")
 def search():
-    e = ex()
-    if e.warehouse_id:
-        return jsonify(e.search(request.args["q"]))
-    return jsonify(dbx.cached_search(e, request.args["q"]))  # every cached table, in every catalog
+    return jsonify(nameindex.find(ex(), request.args["q"]))
+
+
+@app.get("/api/names")
+def all_names():
+    """The name index the picker's Search matches in the browser."""
+    return jsonify(nameindex.names(ex(), refresh()))
+
+
+@app.get("/api/search/details")
+def search_details():
+    """Column names and comments: one warehouse query, sent only when the user asks."""
+    return jsonify(nameindex.search_details(ex(), request.args["q"], request.args.get("regex") == "1"))
 
 
 @app.get("/api/object")

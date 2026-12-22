@@ -6,7 +6,7 @@ import { highlightParts, type Range } from './pickerMatch'
 export const FILTER_HELP =
   'Not case-sensitive. Names that start with the text come first, then names with a _ part that starts with it, ' +
   'then other matches (dimmed). * matches any run of characters and ? one character; with either, the whole name ' +
-  'must match. In Drill-down and Search, dev.schema.name drills by path (Tab completes). ' +
+  'must match. In Drill-down, dev.schema.name drills by path (Tab completes); in Search it narrows by catalog and schema. ' +
   'The .* button switches to regular expressions.'
 
 interface Props {
@@ -14,9 +14,9 @@ interface Props {
   onChange: (value: string) => void
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void
   placeholder: string
-  /** Whether the filter is a regular expression. Undefined hides the switch (Search mode has no regex). */
-  regex?: boolean
-  onToggleRegex?: () => void
+  /** Whether the filter is a regular expression. */
+  regex: boolean
+  onToggleRegex: () => void
   /** An invalid-regex message to show under the input. */
   error: string | null
   /** The input element, so a list click can give focus back to it. */
@@ -40,18 +40,16 @@ export function PickerFilter({ value, onChange, onKeyDown, placeholder, regex, o
         spellCheck={false}
         autoComplete="off"
       />
-      {onToggleRegex && (
-        <button
-          type="button"
-          className={`pick-regex${regex ? ' on' : ''}`}
-          onClick={onToggleRegex}
-          aria-pressed={!!regex}
-          aria-label="Use regular expression"
-          title={regex ? 'Regular expression (case-insensitive). Click for plain text and globs.' : 'Switch to regular expressions'}
-        >
-          .*
-        </button>
-      )}
+      <button
+        type="button"
+        className={`pick-regex${regex ? ' on' : ''}`}
+        onClick={onToggleRegex}
+        aria-pressed={regex}
+        aria-label="Use regular expression"
+        title={regex ? 'Regular expression (case-insensitive). Click for plain text and globs.' : 'Switch to regular expressions'}
+      >
+        .*
+      </button>
       {error && <div className="pick-filter-error">{error}</div>}
     </div>
   )
